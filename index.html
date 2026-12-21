@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#3f5a36">
+<meta name="robots" content="noindex, nofollow">
+<title>Rangeview tool count</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tool count">
+<style>
+:root{--green:#3f5a36;--green2:#56774b;--brown:#4a2511;--bg:#f4f2ee;--card:#fff;--ink:#1d1d1b;--mute:#5f5b55;--line:#d9d5cd;--warn:#b3261e;--ok:#2e7d32;--amber:#b26a00}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--green);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;flex:1}
+header button{background:transparent;color:#fff;border:1px solid #ffffff80;min-height:44px;width:auto;display:inline-block;padding:0 16px;border-radius:8px;font-size:16px}
+main{max-width:720px;margin:0 auto;padding:16px}
+h2{font-size:24px;margin:8px 0 12px;line-height:1.2}
+h3{font-size:19px;margin:20px 0 8px}
+p{margin:6px 0}
+.mute{color:var(--mute);font-size:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:56px;padding:0 18px;cursor:pointer;background:var(--green);color:#fff;width:100%;display:block;text-align:center}
+button.alt{background:#fff;color:var(--green);border:2px solid var(--green)}
+button.brown{background:var(--brown)}
+button.warn{background:var(--warn)}
+button.small{min-height:44px;font-size:16px;width:auto;display:inline-block;padding:0 14px}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #f0b400;outline-offset:2px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stack>*+*{margin-top:10px}
+input,select,textarea{font:inherit;font-size:20px;width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input.serial{font-size:28px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:14px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+.pin{font-size:40px;letter-spacing:.4em;text-align:center;font-weight:700;min-height:64px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.keys button{min-height:68px;font-size:28px;background:#fff;color:var(--ink);border:2px solid var(--line)}
+.bar{height:16px;background:#e4e0d8;border-radius:8px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--green2)}
+.big{font-size:34px;font-weight:800;line-height:1.1}
+.row{display:flex;gap:12px;align-items:center}
+.row>.grow{flex:1}
+.spotbtn{min-height:72px;line-height:1.25;font-size:17px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid #1d1d1b;margin-right:6px;vertical-align:-1px}
+.dec{font-size:19px}
+.markhelp{font-size:16px;margin:8px 0 0}
+.marks div{margin-top:6px}
+.saved{text-align:center;padding:8px 0 16px}
+.saved .ok{font-size:40px;font-weight:800;color:var(--ok)}
+.swatch{width:120px;height:120px;border-radius:50%;margin:16px auto 6px;border:4px solid #1d1d1b}
+.paint{font-size:28px;font-weight:800;margin:4px 0;letter-spacing:.04em}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.list{list-style:none;padding:0;margin:0}
+.list li{padding:12px 0;border-bottom:1px solid var(--line)}
+.match{background:#fff;border:2px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;cursor:pointer;width:100%;text-align:left;color:var(--ink);font-weight:400;min-height:auto;display:block}
+.match b{font-size:22px}
+.tag{display:inline-block;font-size:14px;font-weight:700;border-radius:6px;padding:2px 8px;background:#e8efe4;color:var(--green)}
+.tag.warn{background:#fbe9e7;color:var(--warn)}
+.tag.amber{background:#fff3e0;color:var(--amber)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:14px 20px;border-radius:10px;font-weight:600;z-index:20;max-width:92vw}
+.err{color:var(--warn);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.scroll{overflow-x:auto}
+img.ph{max-width:100%;border-radius:8px;display:block;margin-top:8px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1 id="title">Rangeview tool count</h1><button id="hdrBtn" class="hide" type="button">Home</button></header>
+<main id="app"><p class="mute">Loading…</p></main>
+<div id="toast" class="toast hide" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
