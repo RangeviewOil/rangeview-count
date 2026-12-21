@@ -55,6 +55,7 @@ create table if not exists public.counts (
   certified boolean,
   decision text not null check (decision in ('keep','sell','scrap','unsure')),
   office_decision text check (office_decision in ('keep','sell','scrap')),
+  office_condition text check (office_condition in ('good','repair','scrap')),  -- Ted's call; wins over the crew's
   reviewed_by uuid references public.crew(id),
   reviewed_at timestamptz,
   note text,
@@ -101,6 +102,9 @@ create policy crew_admin on public.crew for all to authenticated using (public.i
 
 drop policy if exists tools_read on public.tools;
 create policy tools_read on public.tools for select to authenticated using (public.is_crew());
+-- Crew can add a tool they find that isn't on the list.
+drop policy if exists tools_add on public.tools;
+create policy tools_add on public.tools for insert to authenticated with check (public.is_crew() and fp_status = 'Added in count');
 drop policy if exists tools_admin on public.tools;
 create policy tools_admin on public.tools for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
