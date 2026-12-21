@@ -144,66 +144,55 @@
   async function signOut() { await sb.auth.signOut(); S.me = null; showLogin(); }
 
   // ---------- home ----------
+  // One question only: where are you? Everything else is tucked below.
   function home() {
     clearInterval(S.officeTimer);
     S.spot = null; S.pick = null;
     header("Tool count", false);
     const latest = latestByTool();
     const foundAll = latest.size, totalAll = S.tools.length;
-    const hereCounts = S.counts.filter(c => c.base === S.base);
     const pct = totalAll ? Math.round(foundAll * 100 / totalAll) : 0;
-    const mySpots = S.spots.filter(a => a.base === S.base);
     const away = isAway(S.base);
+    const mySpots = S.spots.filter(a => a.base === S.base);
     const named = new Set(spotsFor(S.base));
     const extra = mySpots.filter(a => !named.has(a.name)).map(a => a.name);
     const spotBtn = name => {
       const sp = mySpots.find(a => a.name === name);
       const n = sp ? S.counts.filter(c => c.area_id === sp.id).length : 0;
-      const status = sp ? (sp.done ? `<span class="tag">Done · ${n}</span>` : `<span class="tag amber">Started · ${n}</span>`) : "";
-      return `<button type="button" class="alt spotbtn" data-spot="${esc(name)}">${esc(name)}${status ? "<br>" + status : ""}</button>`;
+      const tag = sp ? (sp.done ? `<span class="tag">Done · ${n}</span>` : `<span class="tag amber">${n} counted</span>`) : "";
+      return `<button type="button" class="spotbtn" data-spot="${esc(name)}">${esc(name)}${tag ? "<br>" + tag : ""}</button>`;
     };
     const fo = finalOpen(S.base), left = stillToFind(S.base).length;
+    const isAdmin = S.me.role === "admin";
     $app.innerHTML = `
-      <p class="mute">Signed in as <b>${esc(S.me.name)}</b></p>
-      <label for="base">You're counting at</label>
-      <select id="base">${C.bases.map(b => `<option value="${esc(b)}" ${b === S.base ? "selected" : ""}>${esc(baseName(b))}</option>`).join("")}</select>
-      ${S.me.base && S.base !== S.me.base ? `<p class="mute">Your usual base is ${esc(S.me.base)}.</p>` : ""}
-
-      <div class="card">
-        <div class="row"><div class="grow"><div class="big">${hereCounts.length}</div><div class="mute">tools counted at ${esc(baseName(S.base))}</div></div>
-        <div class="grow"><div class="big">${mySpots.filter(a => a.done).length}</div><div class="mute">spots done here</div></div></div>
-        <h3>Whole company</h3>
-        <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-        <p class="mute">${foundAll} of ${totalAll} listed tools found so far (${pct}%)</p>
+      <p class="mute" style="margin:0">Hi ${esc(S.me.name)} · <b>${esc(baseName(S.base))}</b> <button type="button" class="linkbtn" id="chg">change</button></p>
+      <div id="basePick" class="hide" style="margin-top:8px">
+        <select id="base">${C.bases.map(b => `<option value="${esc(b)}" ${b === S.base ? "selected" : ""}>${esc(baseName(b))}</option>`).join("")}</select>
       </div>
 
-      <h3>${away ? "Where is the tool?" : "Where are you counting?"}</h3>
+      ${isAdmin ? `<div style="margin-top:14px"><button type="button" class="brown" id="office">Office view</button></div>
+      <p class="mute" style="text-align:center;margin:10px 0 0">or count tools:</p>` : ""}
+
+      <h2 class="bigq">${away ? "Where is the tool?" : "Where are you standing?"}</h2>
       ${away
-        ? `<p class="mute">For tools that aren't in one of our yards. Type where it is, then tap Go.</p>
-      <div class="row"><input id="otherSpot" class="grow" placeholder="e.g. Bold, NOV Nisku, Tundra 12-34" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
-      ${extra.length ? `<p class="mute" style="margin-top:14px">Already started:</p>` : ""}`
-        : `<p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>`}
-      <div class="card marks ${away ? "hide" : ""}"><b>Paint marks</b>
-        <div>${dot("good")} <b>Yellow</b>: in service. Leave it where it is.</div>
-        <div>${dot("repair")} <b>Blue</b>: out of service. Leave it where it is.</div>
-        <div>${dot("scrap")} <b>Red</b>: salvage. Move it to the salvage pallet.</div></div>
-      <div class="grid2">${[...spotsFor(S.base).filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
-      ${away ? "" : `<div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>`}
+        ? `<div class="row"><input id="otherSpot" class="grow" placeholder="Type it, e.g. Bold" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
+          ${extra.length ? `<p class="mute" style="margin-top:14px">Or pick one you've started:</p><div class="grid2">${extra.map(spotBtn).join("")}</div>` : ""}`
+        : `<div class="grid2">${[...spotsFor(S.base).filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
+          <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>`}
 
-      <div class="card ${away ? "hide" : ""}" style="margin-top:20px">
-        <b>Final check</b>
-        ${fo
-          ? `<p>${left} tools the list says are at ${esc(S.base)} haven't been found yet. Go through the list and look for each one.</p><button type="button" class="brown" id="final">Open the final check list</button>`
-          : `<p class="mute">When every spot here is done, the office opens a list of tools that still haven't turned up so you can hunt for them.</p>`}
-      </div>
+      ${fo && !away ? `<div class="card" style="margin-top:20px;border:2px solid var(--brown)"><b>Final check is open.</b> ${left} tools still to find at ${esc(S.base)}.<div style="margin-top:10px"><button type="button" class="brown" id="final">Open the final check list</button></div></div>` : ""}
 
-      <div class="card ${away ? "hide" : ""}"><b>Don't forget</b><ul>${C.alsoCheck.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <details class="card" style="margin-top:24px"><summary><b>How it's going</b> <span class="mute">· ${foundAll} of ${totalAll} found (${pct}%)</span></summary>
+        <div class="bar" style="margin:10px 0" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <p class="mute">${S.counts.filter(c => c.base === S.base).length} counted at ${esc(baseName(S.base))} · ${mySpots.filter(a => a.done).length} spots done here</p>
+        ${away ? "" : `<p class="mute">Don't forget: ${esc(C.alsoCheck.join(", ").toLowerCase())}.</p>`}
+      </details>
 
-      <div class="grid2" style="margin-top:24px">
-        ${S.me.role === "admin" ? `<button type="button" class="brown" id="office">Office view</button>` : ""}
-        <button type="button" class="alt" id="refresh">Refresh</button>
-        <button type="button" class="alt" id="signout">Sign out</button>
+      <div class="row" style="margin-top:16px;justify-content:center;gap:10px">
+        <button type="button" class="small alt" id="refresh">Refresh</button>
+        <button type="button" class="small alt" id="signout">Sign out</button>
       </div>`;
+    document.getElementById("chg").onclick = () => document.getElementById("basePick").classList.toggle("hide");
     document.getElementById("base").onchange = e => { S.base = e.target.value; lsSet("rv_base_" + S.me.id, S.base); home(); };
     $app.querySelectorAll("[data-spot]").forEach(b => b.onclick = () => openSpot(b.dataset.spot));
     const goOther = () => { const v = document.getElementById("otherSpot").value.trim(); if (v) openSpot(v); else toast(away ? "Type where the tool is first" : "Type where you are first"); };
