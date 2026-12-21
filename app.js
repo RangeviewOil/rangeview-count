@@ -41,13 +41,14 @@
   let toastTimer;
   function toast(msg) {
     $toast.textContent = msg; $toast.classList.remove("hide");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => $toast.classList.add("hide"), 2600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $toast.classList.add("hide"), Math.max(2600, msg.length * 70));
   }
   function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
-  function header(title, showHome) {
+  function header(title, showHome, btnLabel) {
     document.getElementById("title").textContent = title;
     $hdrBtn.classList.toggle("hide", !showHome);
+    $hdrBtn.textContent = btnLabel || "Home";
   }
   $hdrBtn.onclick = () => home();
 
@@ -139,7 +140,9 @@
     S.me = S.crew.find(c => c.id === user.id);
     if (!S.me) { $app.innerHTML = `<p class="err">This login isn't set up as crew yet. Ask the office.</p><button type="button" id="so">Sign out</button>`; document.getElementById("so").onclick = signOut; return; }
     S.base = lsGet("rv_base_" + S.me.id) || S.me.base || C.bases[0];
-    home();
+    // Back where they left off: straight to the serial box (admins start at home for the office view)
+    const last = (lsGet("rv_spot_" + S.me.id) || "").split("|");
+    if (S.me.role !== "admin" && last[0] === S.base && last[1]) openSpot(last[1]); else home();
   }
   async function signOut() { await sb.auth.signOut(); S.me = null; showLogin(); }
 
@@ -174,11 +177,12 @@
       <p class="mute" style="text-align:center;margin:10px 0 0">or count tools:</p>` : ""}
 
       <h2 class="bigq">${away ? "Where is the tool?" : "Where are you standing?"}</h2>
+      <p class="mute" style="margin-top:-6px">${away ? "Type the place first. You'll type the tool number on the next screen." : "Tap your spot first. You'll type the tool number on the next screen."}</p>
       ${away
-        ? `<div class="row"><input id="otherSpot" class="grow" placeholder="Type it, e.g. Bold" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
+        ? `<div class="row"><input id="otherSpot" class="grow" placeholder="Type the place, e.g. Bold" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
           ${extra.length ? `<p class="mute" style="margin-top:14px">Or pick one you've started:</p><div class="grid2">${extra.map(spotBtn).join("")}</div>` : ""}`
         : `<div class="grid2">${[...spotsFor(S.base).filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
-          <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>`}
+          <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type the place" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>`}
 
       ${fo && !away ? `<div class="card" style="margin-top:20px;border:2px solid var(--brown)"><b>Final check is open.</b> ${left} tools still to find at ${esc(S.base)}.<div style="margin-top:10px"><button type="button" class="brown" id="final">Open the final check list</button></div></div>` : ""}
 
@@ -195,7 +199,13 @@
     document.getElementById("chg").onclick = () => document.getElementById("basePick").classList.toggle("hide");
     document.getElementById("base").onchange = e => { S.base = e.target.value; lsSet("rv_base_" + S.me.id, S.base); home(); };
     $app.querySelectorAll("[data-spot]").forEach(b => b.onclick = () => openSpot(b.dataset.spot));
-    const goOther = () => { const v = document.getElementById("otherSpot").value.trim(); if (v) openSpot(v); else toast(away ? "Type where the tool is first" : "Type where you are first"); };
+    const goOther = () => {
+      const v = document.getElementById("otherSpot").value.trim();
+      if (!v) { toast(away ? "Type where the tool is first" : "Type where you are first"); return; }
+      // Someone typed a tool number here by mistake
+      if (S.byKey.has(keyOf(v))) { toast(`${v} is a tool number. ${away ? "Type the place first (e.g. Bold)" : "Tap where you're standing first"}, then type it on the next screen.`); return; }
+      openSpot(v);
+    };
     document.getElementById("otherGo").onclick = goOther;
     document.getElementById("otherSpot").onkeydown = e => { if (e.key === "Enter") goOther(); };
     document.getElementById("signout").onclick = signOut;
@@ -221,7 +231,8 @@
     }
     S.spot = sp; S.pick = null; S.typed = ""; S.from = "spot";
     S.detail = lsGet("rv_detail_" + sp.id) || "";
-    header(sp.name, true);
+    lsSet("rv_spot_" + S.me.id, sp.base + "|" + sp.name);
+    header("Tool count", true, "Change spot");
     renderSpot();
   }
 
@@ -231,12 +242,12 @@
     const a = S.spot;
     const here = S.counts.filter(c => c.area_id === a.id).sort((x, y) => y.counted_at.localeCompare(x.counted_at));
     $app.innerHTML = `
-      <p class="mute">${esc(baseName(a.base))} · ${esc(a.name)} · <b>${here.length}</b> counted here</p>
+      <div class="where">You're at <b>${esc(baseName(a.base))} · ${esc(a.name)}</b> <button type="button" class="linkbtn" id="chgSpot">change</button><div class="mute" style="font-size:15px">${here.length} counted here</div></div>
       ${isAway(a.base)
         ? `<input id="detail" type="hidden" value="">`
         : `<div class="row"><label for="detail" style="margin:0;white-space:nowrap">Box / shelf</label>
         <input id="detail" class="grow" value="${esc(S.detail)}" placeholder="optional, e.g. Box 3" autocomplete="off" style="font-size:18px;padding:10px"></div>`}
-      <label for="serial">Type the serial number off the tool</label>
+      <label for="serial" style="font-size:22px">Type the serial number off the tool</label>
       <input id="serial" class="serial" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(S.typed)}" placeholder="e.g. RVM072">
       <div id="matches"></div>
       <div id="spotFoot">
@@ -256,6 +267,7 @@
     showMatches();
     if (!S.pick) inp.focus();
     document.getElementById("notList").onclick = () => unlistedForm(inp.value.trim());
+    document.getElementById("chgSpot").onclick = home;
     document.getElementById("finish").onclick = finishSpot;
     $app.querySelectorAll("[data-undo]").forEach(b => b.onclick = () => undo(+b.dataset.undo));
   }
