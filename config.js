@@ -11,7 +11,7 @@ window.RV_CONFIG = {
   // "Other" holds tools that aren't in one of our yards.
   awayBase: "Other",
   awayLabel: "Other (not in our yards)",
-  awaySpots: ["Vendor / repair shop", "On location (job)", "Command", "Truck on the road"],
+  awaySpots: [],  // no preset choices: they type where it is (e.g. "Bold")
   // The places tools can be. Crews tap one; "Other" lets them type a name.
   spots: ["Racks", "Shop floor", "Mezzanine", "Sea can", "Truck / trailer", "Yard", "Repair / salvage pile", "Office", "Other"],
   // Shown on the home screen.

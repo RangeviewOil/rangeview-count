@@ -178,14 +178,16 @@
 
       <h3>${away ? "Where is the tool?" : "Where are you counting?"}</h3>
       ${away
-        ? `<p class="mute">For tools that aren't in one of our yards: at a vendor or shop, out on location, at Command, and so on. Pick one, then say which one in the box at the top.</p>`
+        ? `<p class="mute">For tools that aren't in one of our yards. Type where it is, then tap Go.</p>
+      <div class="row"><input id="otherSpot" class="grow" placeholder="e.g. Bold, NOV Nisku, Tundra 12-34" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
+      ${extra.length ? `<p class="mute" style="margin-top:14px">Already started:</p>` : ""}`
         : `<p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>`}
       <div class="card marks ${away ? "hide" : ""}"><b>Paint marks</b>
         <div>${dot("good")} <b>Yellow</b>: in service. Leave it where it is.</div>
         <div>${dot("repair")} <b>Blue</b>: out of service. Leave it where it is.</div>
         <div>${dot("scrap")} <b>Red</b>: salvage. Move it to the salvage pallet.</div></div>
       <div class="grid2">${[...spotsFor(S.base).filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
-      <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
+      ${away ? "" : `<div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>`}
 
       <div class="card ${away ? "hide" : ""}" style="margin-top:20px">
         <b>Final check</b>
@@ -203,7 +205,7 @@
       </div>`;
     document.getElementById("base").onchange = e => { S.base = e.target.value; lsSet("rv_base_" + S.me.id, S.base); home(); };
     $app.querySelectorAll("[data-spot]").forEach(b => b.onclick = () => openSpot(b.dataset.spot));
-    const goOther = () => { const v = document.getElementById("otherSpot").value.trim(); if (v) openSpot(v); else toast("Type where you are first"); };
+    const goOther = () => { const v = document.getElementById("otherSpot").value.trim(); if (v) openSpot(v); else toast(away ? "Type where the tool is first" : "Type where you are first"); };
     document.getElementById("otherGo").onclick = goOther;
     document.getElementById("otherSpot").onkeydown = e => { if (e.key === "Enter") goOther(); };
     document.getElementById("signout").onclick = signOut;
@@ -241,8 +243,7 @@
     $app.innerHTML = `
       <p class="mute">${esc(baseName(a.base))} · ${esc(a.name)} · <b>${here.length}</b> counted here</p>
       ${isAway(a.base)
-        ? `<label for="detail">Which one? Where exactly?</label>
-        <input id="detail" value="${esc(S.detail)}" placeholder="e.g. NOV Nisku, Tundra 12-34, Command Estevan" autocomplete="off">`
+        ? `<input id="detail" type="hidden" value="">`
         : `<div class="row"><label for="detail" style="margin:0;white-space:nowrap">Box / shelf</label>
         <input id="detail" class="grow" value="${esc(S.detail)}" placeholder="optional, e.g. Box 3" autocomplete="off" style="font-size:18px;padding:10px"></div>`}
       <label for="serial">Type the serial number off the tool</label>
