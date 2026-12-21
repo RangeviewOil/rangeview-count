@@ -66,7 +66,7 @@
 
   async function loadData() {
     const [tools, counts, spots, crew, baseStatus] = await Promise.all([
-      fetchAll("tools", "id,serial,serial_key,classification,type,sub_type,description,fp_location,fp_status,od_size", "id"),
+      fetchAll("tools", "id,serial,serial_key,classification,type,sub_type,description,fp_location,fp_status,od_size,renumbered_from", "id"),
       fetchAll("counts", "*", "id"),
       fetchAll("areas", "*", "id"),
       fetchAll("crew", "id,name,base,role,email", "name"),
@@ -295,7 +295,7 @@
       const seen = latest.get(t.id);
       return `<button type="button" class="match" data-t="${t.id}"><b>${esc(t.serial)}</b>${seen ? ` <span class="tag amber">Already counted</span>` : ""}<div>${esc(t.description || t.type)}</div></button>`;
     }).join("");
-    box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.pick = S.byId.get(+b.dataset.t); showMatches(); window.scrollTo(0, 0); });
+    box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.pick = S.byId.get(+b.dataset.t); S.sameOk = false; showMatches(); window.scrollTo(0, 0); });
   }
 
   // Notes box, Certified / Uncertified (cert bases only), then the three status buttons. Tapping a status saves.
@@ -326,13 +326,37 @@
   }
   const certValue = cond => certHere(S.spot.base) && cond !== "scrap" ? S.cert : null;
 
+  // Two tools must never share a serial. Next free number: RVM072-2, RVM072-3...
+  function nextFree(serial) {
+    for (let i = 2; ; i++) { const c = `${serial}-${i}`; if (!S.byKey.has(keyOf(c))) return c; }
+  }
+
   function showPick(box) {
     const t = S.pick;
     const seen = latestByTool().get(t.id);
+    // Already counted somewhere? Ask if it's the same tool (moved) or a second tool with the same number.
+    if (seen && !S.sameOk) {
+      box.innerHTML = `<div class="card">
+        <div class="big" style="font-size:28px">${esc(t.serial)}</div>
+        <p style="margin-bottom:0"><b>${esc(t.description || t.type)}</b></p>
+        <p style="font-size:19px"><b>This number was already counted</b> at ${esc(where(seen))} by ${esc(crewName(seen.counted_by))}, ${when(seen.counted_at)}.</p>
+        <p style="font-size:19px">Is this the same tool?</p>
+        <div class="stack">
+          <button type="button" id="sameTool">Yes, same tool. It's here now</button>
+          <button type="button" class="brown" id="diffTool">No, a different tool with the same number</button>
+        </div>
+      </div>
+      <button type="button" class="alt" id="notThis">Wrong tool, go back</button>`;
+      document.getElementById("sameTool").onclick = () => { S.sameOk = true; showPick(box); };
+      document.getElementById("diffTool").onclick = () => unlistedForm("", t);
+      document.getElementById("notThis").onclick = () => { S.pick = null; if (S.from === "final") finalCheck(""); else showMatches(); };
+      return;
+    }
+    S.sameOk = false;
     box.innerHTML = `<div class="card">
       <div class="big" style="font-size:28px">${esc(t.serial)}</div>
       <p style="margin-bottom:0"><b>${esc(t.description || t.type)}</b></p>
-      ${seen ? `<p class="mute">Already counted at ${esc(where(seen))}. If it's here now, count it again.</p>` : ""}
+      ${seen ? `<p class="mute">Moved here from ${esc(where(seen))}.</p>` : ""}
       ${statusButtons()}
     </div>
     <button type="button" class="alt" id="notThis">Wrong tool, go back</button>`;
@@ -351,7 +375,7 @@
   }
 
   // One clear screen after every save: the paint colour, where it goes, Next tool.
-  function saved(c, serial, desc, madeUp) {
+  function saved(c, serial, desc, madeUp, dup) {
     const m = MARK[c.condition];
     const fromFinal = S.from === "final"; S.from = "spot";
     $app.innerHTML = `<div class="saved">
@@ -365,6 +389,7 @@
       <p class="paint">${m.paint.toUpperCase()} MARK</p>
       <p style="font-size:20px">${esc(m.go)}</p>`}
       ${madeUp ? `<p style="font-size:20px">No serial, so it's now <b>${esc(serial)}</b>. Paint that number on it.</p>` : ""}
+      ${dup ? `<p style="font-size:20px">New number <b>${esc(serial)}</b>. Paint it on, so it's never mixed up with ${esc(dup.serial)}.</p>` : ""}
       ${c.certified !== null && c.certified !== undefined ? `<p class="mute">${certLabel(c.certified)}</p>` : ""}
       ${c.note ? `<p class="mute">Note: ${esc(c.note)}</p>` : ""}
     </div>
@@ -435,19 +460,26 @@
 
   // ---------- adding a tool that isn't on the list ----------
   // The crew adds it to the tool list right here. No serial? The app gives it a NEW- number to paint on.
-  function unlistedForm(serial) {
+  // dup = a listed tool whose number this one shares; it gets the next free number instead.
+  function unlistedForm(serial, dup) {
     const types = [...new Set(S.tools.map(t => t.type).filter(Boolean))].sort();
-    $app.innerHTML = `<h2>Add a tool</h2>
-      <p class="mute">For a tool that isn't on the list. It goes on the list right away, at ${esc(S.spot.base)} · ${esc(S.spot.name)}${S.detail ? " · " + esc(S.detail) : ""}.</p>
+    S.dup = dup || null; S.sameOk = false;
+    const newNo = dup ? nextFree(dup.serial) : "";
+    $app.innerHTML = (dup ? `<h2>Same number, different tool</h2>
+      <div class="card" style="border:3px solid var(--warn)"><p style="font-size:19px;margin:0">Two tools can't share a number. This one is now</p>
+      <div class="big" style="margin:8px 0">${esc(newNo)}</div>
+      <p style="font-size:19px;margin:0"><b>Paint ${esc(newNo)} on it</b> so it never gets mixed up with ${esc(dup.serial)}.</p></div>`
+      : `<h2>Add a tool</h2>`) + `
+      <p class="mute">${dup ? "It goes on the list" : "For a tool that isn't on the list. It goes on the list right away"}, at ${esc(baseName(S.spot.base))} · ${esc(S.spot.name)}${S.detail ? " · " + esc(S.detail) : ""}.</p>
       <label for="ph">Photo <span class="mute">(show any stamped numbers)</span></label>
       <input id="ph" type="file" accept="image/*" capture="environment">
       <img id="phPrev" class="ph hide" alt="">
       <label for="what">What type of tool?</label>
-      <select id="what"><option value="">Pick one</option>${types.map(t => `<option>${esc(t)}</option>`).join("")}<option>Other</option></select>
+      <select id="what"><option value="">Pick one</option>${types.map(t => `<option ${dup && dup.type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}<option>Other</option></select>
       <label for="desc">Description and size</label>
-      <input id="desc" placeholder="e.g. 5 blade mill 73mm" autocomplete="off">
-      <label for="ser">Serial number <span class="mute">(leave blank if it has none)</span></label>
-      <input id="ser" class="serial" value="${esc(serial)}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="desc" placeholder="e.g. 5 blade mill 73mm" value="${esc(dup ? dup.description || "" : "")}" autocomplete="off">
+      ${dup ? `<input id="ser" type="hidden" value="${esc(newNo)}">` : `<label for="ser">Serial number <span class="mute">(leave blank if it has none)</span></label>
+      <input id="ser" class="serial" value="${esc(serial)}" autocomplete="off" autocapitalize="characters" spellcheck="false">`}
       ${statusButtons()}
       <p id="uErr" class="err"></p>
       <div style="margin-top:12px"><button type="button" class="alt" id="cancelU">Cancel</button></div>`;
@@ -457,7 +489,7 @@
       if (f) { im.src = URL.createObjectURL(f); im.classList.remove("hide"); }
     };
     wireStatus($app, saveUnlisted);
-    document.getElementById("cancelU").onclick = renderSpot;
+    document.getElementById("cancelU").onclick = () => { S.dup = null; S.pick = null; S.typed = ""; renderSpot(); };
   }
 
   async function saveUnlisted(cond, btn) {
@@ -467,7 +499,15 @@
     const note = document.getElementById("note").value.trim() || null;
     const err = document.getElementById("uErr");
     if (!what && !desc && !f) { err.textContent = "Pick the type, describe it, or add a photo."; return; }
-    if (ser && S.byKey.has(keyOf(ser))) { err.textContent = `${ser} is already on the list. Go back and type it in the serial box to count it.`; return; }
+    // Number already on the list: is it that tool, or a second tool with the same number?
+    if (!S.dup && ser && S.byKey.has(keyOf(ser))) {
+      const ex = S.byKey.get(keyOf(ser));
+      err.innerHTML = `<span style="color:var(--ink)">${esc(ex.serial)} is already on the list (${esc(ex.description || ex.type || "")}). Is this that tool?</span>
+        <div class="stack" style="margin-top:8px"><button type="button" id="isIt">Yes, count that one</button><button type="button" class="brown" id="notIt">No, a different tool. Give it a new number</button></div>`;
+      document.getElementById("isIt").onclick = () => { S.typed = ex.serial; S.pick = ex; renderSpot(); };
+      document.getElementById("notIt").onclick = () => unlistedForm("", ex);
+      return;
+    }
     const madeUp = !ser;
     if (madeUp) ser = "NEW-" + Date.now().toString(36).toUpperCase().slice(-5);
     btn.disabled = true;
@@ -479,15 +519,16 @@
         const { error } = await sb.storage.from("photos").upload(photo_path, blob, { contentType: "image/jpeg" });
         if (error) throw error;
       }
-      const tool = { serial: ser, type: what || null, description: desc || what || null, classification: "Asset", fp_location: null, fp_status: "Added in count" };
+      const tool = { serial: ser, type: what || null, description: desc || what || null, classification: "Asset", fp_location: null, fp_status: "Added in count", renumbered_from: S.dup ? S.dup.serial : null };
       const tr = await sb.from("tools").insert(tool).select().single();
       if (tr.error) throw tr.error;
       S.tools.push(tr.data); S.byKey.set(tr.data.serial_key, tr.data); S.byId.set(tr.data.id, tr.data);
       const row = { tool_id: tr.data.id, area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: madeUp ? null : ser, what: what || null, size: desc || null, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", certified: certValue(cond), note, photo_path, counted_by: S.me.id };
       const { data, error } = await sb.from("counts").insert(row).select().single();
       if (error) throw error;
-      S.counts.push(data); S.typed = "";
-      saved(data, ser, desc || what, madeUp);
+      S.counts.push(data); S.typed = ""; S.pick = null;
+      const wasDup = S.dup; S.dup = null;
+      saved(data, ser, desc || what, madeUp, wasDup);
     } catch (e) {
       btn.disabled = false;
       err.textContent = "Didn't save: " + e.message;
@@ -537,7 +578,7 @@
       <div class="card">
         <div class="big">${fpFound} <span class="mute" style="font-size:20px">of ${fpTools.length} FieldPro tools found</span></div>
         <div class="bar" style="margin:10px 0"><i style="width:${fpTools.length ? fpFound * 100 / fpTools.length : 0}%"></i></div>
-        <p>${added.length} tools added by the crew that weren't on the list.</p>
+        <p>${added.length} tools added by the crew${added.filter(t => t.renumbered_from).length ? `, including ${added.filter(t => t.renumbered_from).length} renumbered because they shared a number with another tool` : ""}.</p>
         <p class="mute">${STATUS.map(k => `${dot(k)}${condLabel[k]}: ${by(k).length}`).join(" &nbsp; ")}</p>
         ${(C.certBases || []).length ? `<p class="mute">${esc(C.certBases.join(", "))}: certified ${now.filter(c => c.certified === true).length} · uncertified ${uncert.length}</p>` : ""}
       </div>
@@ -605,7 +646,7 @@
       if (error) { toast("Couldn't change: " + error.message); return; }
       toast(val ? `Final check open for ${base}` : `Final check closed for ${base}`); office();
     });
-    const rowOut = (t, c) => ({ Serial: t.serial, Type: t.type, "Sub type": t.sub_type, Description: t.description, "On FieldPro list": t.fp_status === "Added in count" ? "No, added in count" : "Yes", "FieldPro location": t.fp_location, Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Status: c ? condLabel[status(c)] : "", Certified: c ? certLabel(c.certified) : "", "Crew said": c ? condLabel[c.condition] : "", "Ted changed to": c && c.office_condition ? condLabel[c.office_condition] : "", Notes: c ? c.note || "" : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
+    const rowOut = (t, c) => ({ Serial: t.serial, Type: t.type, "Sub type": t.sub_type, Description: t.description, "On FieldPro list": t.fp_status === "Added in count" ? "No, added in count" : "Yes", "Renumbered from": t.renumbered_from || "", "FieldPro location": t.fp_location, Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Status: c ? condLabel[status(c)] : "", Certified: c ? certLabel(c.certified) : "", "Crew said": c ? condLabel[c.condition] : "", "Ted changed to": c && c.office_condition ? condLabel[c.office_condition] : "", Notes: c ? c.note || "" : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
     const pairs = cs => cs.map(c => rowOut(S.byId.get(c.tool_id), c));
     document.getElementById("dlAll").onclick = () => download("tool-count-results.csv", S.tools.map(t => rowOut(t, latest.get(t.id))));
     document.getElementById("dlMissing").onclick = () => download("tools-not-found.csv", fpTools.filter(t => !latest.has(t.id)).map(t => rowOut(t, null)));
@@ -653,7 +694,7 @@
     }
     box.innerHTML = list.slice().reverse().map(c => {
       const t = S.byId.get(c.tool_id) || {};
-      return `<div class="card"><b>${esc(t.serial)}</b> ${esc(t.description || t.type || "")}
+      return `<div class="card"><b>${esc(t.serial)}</b> ${esc(t.description || t.type || "")}${t.renumbered_from ? ` <span class="tag warn">Same number as ${esc(t.renumbered_from)}, renumbered</span>` : ""}
       <div class="mute">${esc([where(c), condLabel[status(c)], certLabel(c.certified), crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
       ${c.note ? `<p><b>Note:</b> ${esc(c.note)}</p>` : ""}${urls[c.photo_path] ? `<img class="ph" loading="lazy" src="${esc(urls[c.photo_path])}" alt="Photo of tool">` : ""}
       <div style="margin-top:10px"><button type="button" class="small alt" data-fix="${t.id}">Fix details</button></div></div>`;

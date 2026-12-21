@@ -25,6 +25,7 @@ create table if not exists public.tools (
   fp_location text,
   fp_status text,
   od_size text,
+  renumbered_from text,  -- set when two tools shared a serial and this one got a new number
   imported_at timestamptz not null default now()
 );
 create index if not exists tools_serial_key on public.tools (serial_key);
