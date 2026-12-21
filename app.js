@@ -100,7 +100,8 @@
 
   async function showLogin() {
     header("Rangeview tool count", false);
-    $app.innerHTML = `<h2>Who's counting?</h2><div id="names" class="stack"><p class="mute">Loading names…</p></div>`;
+    $app.innerHTML = `<img src="logo-badge.png" alt="Rangeview" style="display:block;width:220px;max-width:70%;margin:4px auto 12px">
+      <h2>Who's counting?</h2><div id="names" class="stack"><p class="mute">Loading names…</p></div>`;
     const { data, error } = await sb.from("crew").select("name,email,base").order("name");
     const box = document.getElementById("names");
     if (error) { box.innerHTML = `<p class="err">Can't reach the database. Check signal and try again.</p>`; return; }
