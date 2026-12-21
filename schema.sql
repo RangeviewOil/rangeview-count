@@ -51,7 +51,8 @@ create table if not exists public.counts (
   what text,
   size text,
   spot_detail text,
-  condition text check (condition in ('good','repair','scrap')),
+  condition text check (condition in ('good','repair','scrap')),  -- good = in service, repair = out of service, scrap = salvage
+  certified boolean,
   decision text not null check (decision in ('keep','sell','scrap','unsure')),
   office_decision text check (office_decision in ('keep','sell','scrap')),
   reviewed_by uuid references public.crew(id),

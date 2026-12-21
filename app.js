@@ -20,16 +20,18 @@
   const keyOf = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   const crewName = id => (S.crew.find(c => c.id === id) || {}).name || "someone";
-  const condLabel = { good: "Good", repair: "Needs repair", scrap: "Salvage" };
+  const condLabel = { good: "In service", repair: "Out of service", scrap: "Salvage" };
+  const certLabel = v => v === true ? "Certified" : v === false ? "Not certified" : "";
   const decLabel = { keep: "Keep", sell: "Sell", scrap: "Salvage", unsure: "Not sure" };
+  const DECISIONS = ["keep", "scrap", "unsure"];
   // paint colour and where the tool goes for each decision
   const MARK = {
     keep: { paint: "Yellow", hex: "#f5c400", go: "Leave it where it is." },
-    sell: { paint: "White", hex: "#ffffff", go: "Move it to the SELL pallet." },
+    sell: { paint: "White", hex: "#ffffff", go: "" },
     scrap: { paint: "Red", hex: "#d32f2f", go: "Move it to the SALVAGE pallet." },
     unsure: { paint: "Yellow", hex: "#f5c400", go: "Leave it where it is. Ted decides." }
   };
-  // second mark for anything that needs repair (on top of yellow or white)
+  // second mark for anything out of service (beside the yellow)
   const REPAIR = { paint: "Blue", hex: "#1565c0" };
   const dot = k => `<span class="dot" style="background:${k === "repair" ? REPAIR.hex : MARK[k].hex}"></span>`;
   // office's call wins over the crew's
@@ -174,9 +176,8 @@
       <p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>
       <div class="card marks"><b>Paint marks</b>
         <div>${dot("keep")} <b>Yellow</b>: keep. Leave it where it is.</div>
-        <div>${dot("sell")} <b>White</b>: sell. Move it to the sell pallet.</div>
         <div>${dot("scrap")} <b>Red</b>: salvage. Move it to the salvage pallet.</div>
-        <div>${dot("repair")} <b>Blue</b>: needs repair. Add it beside the yellow or white mark.</div>
+        <div>${dot("repair")} <b>Blue</b>: out of service. Add it beside the yellow mark.</div>
         <div class="mute">Not sure? Yellow, and Ted decides.</div></div>
       <div class="grid2">${[...C.spots.filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
       <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
@@ -245,7 +246,7 @@
         ${here.length ? `<ul class="list">${here.slice(0, 80).map(c => {
           const t = c.tool_id ? S.byId.get(c.tool_id) : null;
           const label = t ? `<b>${esc(t.serial)}</b> ${esc(t.description || t.type)}` : `<b>${esc(c.serial_typed || "No serial")}</b> ${esc([c.what, c.size].filter(Boolean).join(" · "))}`;
-          return `<li class="row"><div class="grow">${dot(finalDec(c))}${label}<div class="mute">${esc([c.spot_detail, decLabel[finalDec(c)], condLabel[c.condition], crewName(c.counted_by)].filter(Boolean).join(" · "))}</div></div>${c.counted_by === S.me.id ? `<button type="button" class="small alt" data-undo="${c.id}">Undo</button>` : ""}</li>`;
+          return `<li class="row"><div class="grow">${dot(finalDec(c))}${label}<div class="mute">${esc([c.spot_detail, decLabel[finalDec(c)], condLabel[c.condition], certLabel(c.certified), crewName(c.counted_by)].filter(Boolean).join(" · "))}</div></div>${c.counted_by === S.me.id ? `<button type="button" class="small alt" data-undo="${c.id}">Undo</button>` : ""}</li>`;
         }).join("")}</ul>` : `<p class="mute">Nothing yet.</p>`}</details>
         <div style="margin-top:16px"><button type="button" class="brown" id="finish">Everything here is counted</button></div>
       </div>`;
@@ -285,14 +286,14 @@
       const seen = latest.get(t.id);
       return `<button type="button" class="match" data-t="${t.id}"><b>${esc(t.serial)}</b>${seen ? ` <span class="tag amber">Already counted</span>` : ""}<div>${esc(t.description || t.type)}</div></button>`;
     }).join("");
-    box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.pick = S.byId.get(+b.dataset.t); S.decision = null; showMatches(); window.scrollTo(0, 0); });
+    box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.pick = S.byId.get(+b.dataset.t); S.decision = null; S.cert = null; showMatches(); window.scrollTo(0, 0); });
   }
 
   // Every tool gets a decision. Nothing is picked until they tap one.
   const decisionRow = () => `
       <label>1. What happens to it?</label>
-      <div class="grid2" id="dec">${["keep", "sell", "scrap", "unsure"].map(k => `<button type="button" data-d="${k}" class="dec ${S.decision === k ? "" : "alt"}">${dot(k)}${decLabel[k]}</button>`).join("")}</div>
-      <p id="decHelp" class="markhelp">${S.decision ? `<b>${MARK[S.decision].paint} mark.</b> ${MARK[S.decision].go}` : "Keep = we still run it. Sell = good tool we don't need. Salvage = junk. Not sure = Ted decides."}</p>`;
+      <div class="grid3" id="dec">${DECISIONS.map(k => `<button type="button" data-d="${k}" class="dec ${S.decision === k ? "" : "alt"}">${dot(k)}${decLabel[k]}</button>`).join("")}</div>
+      <p id="decHelp" class="markhelp">${S.decision ? `<b>${MARK[S.decision].paint} mark.</b> ${MARK[S.decision].go}` : "Keep = we still run it. Salvage = junk. Not sure = Ted decides."}</p>`;
   function wireDecision(root, after) {
     root.querySelectorAll("#dec [data-d]").forEach(b => b.onclick = () => {
       S.decision = b.dataset.d;
@@ -301,16 +302,28 @@
       if (after) after();
     });
   }
-  // step 2: shape (which saves). Salvage has no shape question, just Save.
-  const condRow = () => !S.decision
-    ? `<p class="mute" style="margin-top:14px">Pick one above first.</p>`
-    : S.decision === "scrap"
-      ? `<div style="margin-top:14px"><button type="button" data-c="scrap">Save</button></div>`
-      : `<label>2. What shape is it in? <span class="mute">(tap to save)</span></label>
-        <div class="grid2">
-          <button type="button" data-c="good">Good</button>
-          <button type="button" data-c="repair" style="background:${REPAIR.hex}">Needs repair</button>
-        </div>`;
+  // steps 2 and 3: certified, then in/out of service (which saves). Salvage skips both: just Save.
+  const condRow = () => {
+    if (!S.decision) return `<p class="mute" style="margin-top:14px">Pick one above first.</p>`;
+    if (S.decision === "scrap") return `<div style="margin-top:14px"><button type="button" data-c="scrap">Save</button></div>`;
+    const off = S.cert === null || S.cert === undefined;
+    return `<label>2. Certified?</label>
+      <div class="grid2">
+        <button type="button" data-cert="yes" class="${S.cert === true ? "" : "alt"}">Certified</button>
+        <button type="button" data-cert="no" class="${S.cert === false ? "" : "alt"}">Not certified</button>
+      </div>
+      <label>3. In service or out of service? <span class="mute">(tap to save)</span></label>
+      <div class="grid2">
+        <button type="button" data-c="good" ${off ? "disabled" : ""}>In service</button>
+        <button type="button" data-c="repair" style="background:${REPAIR.hex}" ${off ? "disabled" : ""}>Out of service</button>
+      </div>${off ? `<p class="mute">Answer "Certified?" first.</p>` : ""}`;
+  };
+  // wires the step buttons inside a box; save(cond, btn) runs on the last tap
+  function wireSteps(box, save) {
+    box.innerHTML = condRow();
+    box.querySelectorAll("[data-cert]").forEach(b => b.onclick = () => { S.cert = b.dataset.cert === "yes"; wireSteps(box, save); });
+    box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => save(b.dataset.c, b));
+  }
 
   function showPick(box) {
     const t = S.pick;
@@ -320,19 +333,20 @@
       <p style="margin-bottom:0"><b>${esc(t.description || t.type)}</b></p>
       ${seen ? `<p class="mute">Already counted at ${esc(where(seen))}. If it's here now, count it again.</p>` : ""}
       ${decisionRow()}
-      <div id="condBox">${condRow()}</div>
+      <div id="condBox"></div>
     </div>
     <button type="button" class="alt" id="notThis">Wrong tool, go back</button>`;
-    const wireCond = () => box.querySelectorAll("#condBox [data-c]").forEach(b => b.onclick = () => saveListed(t, b.dataset.c, b));
-    wireDecision(box, () => { box.querySelector("#condBox").innerHTML = condRow(); wireCond(); });
-    wireCond();
+    const cb = box.querySelector("#condBox");
+    const doSave = (c, b) => saveListed(t, c, b);
+    wireDecision(box, () => { S.cert = null; wireSteps(cb, doSave); });
+    wireSteps(cb, doSave);
     document.getElementById("notThis").onclick = () => { S.pick = null; if (S.from === "final") finalCheck(""); else showMatches(); };
   }
 
   async function saveListed(t, cond, btn) {
     if (!S.decision) return;
     btn.disabled = true;
-    const row = { tool_id: t.id, area_id: S.spot.id, base: S.spot.base, kind: "listed", serial_typed: S.typed.trim() || t.serial, spot_detail: S.detail.trim() || null, condition: cond, decision: S.decision, counted_by: S.me.id };
+    const row = { tool_id: t.id, area_id: S.spot.id, base: S.spot.base, kind: "listed", serial_typed: S.typed.trim() || t.serial, spot_detail: S.detail.trim() || null, condition: cond, decision: S.decision, certified: cond === "scrap" ? null : S.cert, counted_by: S.me.id };
     const { data, error } = await sb.from("counts").insert(row).select().single();
     if (error) { btn.disabled = false; toast("Didn't save: " + error.message); return; }
     S.counts.push(data); S.pick = null; S.typed = "";
@@ -353,7 +367,8 @@
       </div>
       <p class="paint">${c.condition === "repair" ? `${m.paint.toUpperCase()} + BLUE MARKS` : `${m.paint.toUpperCase()} MARK`}</p>
       <p style="font-size:20px">${esc(m.go)}</p>
-      ${c.condition === "repair" ? `<p style="font-size:18px">Blue = needs repair, so nobody grabs it for a job.</p>` : ""}
+      ${c.condition === "repair" ? `<p style="font-size:18px">Blue = out of service, so nobody grabs it for a job.</p>` : ""}
+      ${c.decision !== "scrap" ? `<p class="mute">${esc([certLabel(c.certified), condLabel[c.condition]].filter(Boolean).join(" · "))}</p>` : ""}
     </div>
     <button type="button" id="next" style="min-height:72px;font-size:22px">${fromFinal ? "Back to the list" : "Next tool"}</button>
     <div style="margin-top:12px"><button type="button" class="alt" id="undoLast">Undo, I made a mistake</button></div>`;
@@ -413,7 +428,7 @@
     document.getElementById("fback").onclick = () => finalCheck("");
     document.getElementById("fgo").onclick = async () => {
       const sp = await ensureSpot(document.getElementById("fs").value); if (!sp) return;
-      S.spot = sp; S.detail = document.getElementById("fd").value; S.typed = t.serial; S.pick = t; S.decision = null; S.from = "final";
+      S.spot = sp; S.detail = document.getElementById("fd").value; S.typed = t.serial; S.pick = t; S.decision = null; S.cert = null; S.from = "final";
       $app.innerHTML = `<div id="matches"></div>`;
       showPick(document.getElementById("matches"));
     };
@@ -423,7 +438,7 @@
   // It counts as found the moment it's saved. The office gives it a proper name and number later.
   function unlistedForm(serial) {
     const types = [...new Set(S.tools.map(t => t.type).filter(Boolean))].sort();
-    S.decision = null;
+    S.decision = null; S.cert = null;
     $app.innerHTML = `<h2>Not on the list</h2>
       <p class="mute">Snap a photo and answer two questions. It's counted as soon as you save. The office adds it to the list properly.</p>
       <label for="ph">Photo (show any stamped numbers)</label>
@@ -443,8 +458,7 @@
       if (f) { im.src = URL.createObjectURL(f); im.classList.remove("hide"); }
     };
     const wrap = document.getElementById("condWrap");
-    const wireSave = () => wrap.querySelectorAll("[data-c]").forEach(b => b.onclick = () => saveUnlisted(b.dataset.c, b));
-    wireDecision($app, () => { wrap.innerHTML = condRow(); wireSave(); });
+    wireDecision($app, () => { S.cert = null; wireSteps(wrap, saveUnlisted); });
     document.getElementById("cancelU").onclick = renderSpot;
   }
 
@@ -462,7 +476,7 @@
         const { error } = await sb.storage.from("photos").upload(photo_path, blob, { contentType: "image/jpeg" });
         if (error) throw error;
       }
-      const row = { area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: ser || null, what: what || null, spot_detail: S.detail.trim() || null, condition: cond, decision: S.decision, photo_path, counted_by: S.me.id };
+      const row = { area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: ser || null, what: what || null, spot_detail: S.detail.trim() || null, condition: cond, decision: S.decision, certified: cond === "scrap" ? null : S.cert, photo_path, counted_by: S.me.id };
       const { data, error } = await sb.from("counts").insert(row).select().single();
       if (error) throw error;
       S.counts.push(data); S.typed = "";
@@ -504,15 +518,16 @@
     }).sort((a, b) => b.n - a.n);
     const bases = C.bases.map(b => ({ b, n: S.counts.filter(c => c.base === b).length, done: S.spots.filter(a => a.base === b && a.done).length, open: S.spots.filter(a => a.base === b && !a.done).length, fo: finalOpen(b), left: stillToFind(b).length }));
     const tally = (key, labels) => Object.keys(labels).map(k => `${labels[k]}: ${now.filter(c => (key === "decision" ? finalDec(c) : c[key]) === k).length}`).join(" · ");
-    // tools on the sell/scrap pallets or waiting for a call: newest count of each tool, plus unlisted finds
-    const reviewable = now.filter(c => ["sell", "scrap", "unsure"].includes(c.decision) || ["sell", "scrap"].includes(c.office_decision) || c.condition === "repair");
+    // salvage, out of service, or waiting for a call: newest count of each tool, plus unlisted finds
+    const reviewable = now.filter(c => ["scrap", "unsure"].includes(c.decision) || c.office_decision === "scrap" || c.condition === "repair");
+    const notCert = now.filter(c => c.certified === false && finalDec(c) !== "scrap");
     const needsRepair = now.filter(c => c.condition === "repair" && finalDec(c) !== "scrap");
     const waiting = reviewable.filter(c => !c.reviewed_at).length;
     const palletRows = C.bases.map(b => {
       const r = reviewable.filter(c => c.base === b);
       const n = k => r.filter(c => finalDec(c) === k).length;
-      return { b, sell: n("sell"), scrap: n("scrap"), unsure: n("unsure"), repair: r.filter(c => c.condition === "repair" && finalDec(c) !== "scrap").length, wait: r.filter(c => !c.reviewed_at).length };
-    }).filter(r => r.sell + r.scrap + r.unsure + r.repair + r.wait);
+      return { b, scrap: n("scrap"), unsure: n("unsure"), repair: r.filter(c => c.condition === "repair" && finalDec(c) !== "scrap").length, wait: r.filter(c => !c.reviewed_at).length };
+    }).filter(r => r.scrap + r.unsure + r.repair + r.wait);
 
     $app.innerHTML = `
       <div class="card">
@@ -520,17 +535,17 @@
         <div class="bar" style="margin:10px 0"><i style="width:${total ? listedFound * 100 / total : 0}%"></i></div>
         <p>${unlisted.length} found that weren't on the list.</p>
         <p class="mute">${tally("condition", condLabel)}</p>
-        <p class="mute">${tally("decision", decLabel)}</p>
+        <p class="mute">${tally("decision", { keep: "Keep", scrap: "Salvage", unsure: "Not sure" })}</p>
+        <p class="mute">Certified: ${now.filter(c => c.certified === true).length} · Not certified: ${notCert.length}</p>
       </div>
 
-      <h3>Sell, salvage and repair</h3>
+      <h3>Salvage and out of service</h3>
       <p class="mute">Updates every minute while this page is open. ${waiting} ${waiting === 1 ? "tool is" : "tools are"} waiting for a decision.</p>
-      ${palletRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("sell")}Sell</th><th>${dot("scrap")}Salvage</th><th>${dot("repair")}Repair</th><th>Not sure</th><th>Waiting</th></tr>
-      ${palletRows.map(r => `<tr><td>${esc(r.b)}</td><td>${r.sell}</td><td>${r.scrap}</td><td>${r.repair}</td><td>${r.unsure}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing marked sell, salvage, repair or not sure yet.</p>`}
-      <div class="grid2" style="margin-top:10px" id="revTabs">
-        <button type="button" data-rv="sell" class="alt">${dot("sell")}Sell</button>
+      ${palletRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("scrap")}Salvage</th><th>${dot("repair")}Out of service</th><th>Not sure</th><th>Waiting</th></tr>
+      ${palletRows.map(r => `<tr><td>${esc(r.b)}</td><td>${r.scrap}</td><td>${r.repair}</td><td>${r.unsure}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing marked salvage, out of service or not sure yet.</p>`}
+      <div class="grid3" style="margin-top:10px" id="revTabs">
         <button type="button" data-rv="scrap" class="alt">${dot("scrap")}Salvage</button>
-        <button type="button" data-rv="repair" class="alt">${dot("repair")}Repair</button>
+        <button type="button" data-rv="repair" class="alt">${dot("repair")}Out of service</button>
         <button type="button" data-rv="unsure" class="alt">Not sure</button>
       </div>
       <div id="rev"></div>
@@ -549,7 +564,8 @@
         <button type="button" id="dlAll">Results: every listed tool and where it was found</button>
         <button type="button" class="alt" id="dlMissing">Not found yet</button>
         <button type="button" class="alt" id="dlUnl">Tools not on the list</button>
-        <button type="button" class="alt" id="dlRep">Repair list</button>
+        <button type="button" class="alt" id="dlRep">Out of service list</button>
+        <button type="button" class="alt" id="dlCert">Not certified list</button>
       </div>
 
       <h3>Not on the list (${unlisted.length})</h3>
@@ -574,7 +590,7 @@
       renderReview((k === "repair" ? needsRepair : reviewable.filter(c => finalDec(c) === k)).sort((a, b) => (a.reviewed_at ? 1 : 0) - (b.reviewed_at ? 1 : 0) || b.counted_at.localeCompare(a.counted_at)));
     };
     $app.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => showRev(b.dataset.rv));
-    showRev(S.revTab || "sell");
+    showRev(S.revTab || "scrap");
     clearInterval(S.officeTimer);
     S.officeTimer = setInterval(() => { if (document.getElementById("revTabs") && !document.activeElement?.matches("input,select")) office(true); }, 60000);
     $app.querySelectorAll("[data-fo]").forEach(b => b.onclick = async () => {
@@ -583,11 +599,12 @@
       if (error) { toast("Couldn't change: " + error.message); return; }
       toast(val ? `Final check open for ${base}` : `Final check closed for ${base}`); office();
     });
-    const rowOut = (t, c) => ({ Serial: t ? t.serial : c.serial_typed, Type: t ? t.type : c.what, "Sub type": t ? t.sub_type : "", Description: t ? t.description : c.size, "FieldPro location": t ? t.fp_location : "", Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Condition: c ? condLabel[c.condition] || "" : "", "Crew said": c ? decLabel[c.decision || "unsure"] : "", "Office decided": c && c.office_decision ? decLabel[c.office_decision] : "", "Decision": c ? decLabel[finalDec(c)] : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
+    const rowOut = (t, c) => ({ Serial: t ? t.serial : c.serial_typed, Type: t ? t.type : c.what, "Sub type": t ? t.sub_type : "", Description: t ? t.description : c.size, "FieldPro location": t ? t.fp_location : "", Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Condition: c ? condLabel[c.condition] || "" : "", Certified: c ? certLabel(c.certified) : "", "Crew said": c ? decLabel[c.decision || "unsure"] : "", "Office decided": c && c.office_decision ? decLabel[c.office_decision] : "", "Decision": c ? decLabel[finalDec(c)] : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
     document.getElementById("dlAll").onclick = () => download("tool-count-results.csv", S.tools.map(t => rowOut(t, latest.get(t.id))));
     document.getElementById("dlMissing").onclick = () => download("tools-not-found.csv", S.tools.filter(t => !latest.has(t.id)).map(t => ({ Serial: t.serial, Type: t.type, Description: t.description, "FieldPro location": t.fp_location, Classification: t.classification })));
     document.getElementById("dlUnl").onclick = () => download("tools-not-on-list.csv", unlisted.map(c => ({ ...rowOut(null, c), Note: c.note, Photo: c.photo_path ? "Yes" : "No" })));
-    document.getElementById("dlRep").onclick = () => download("repair-list.csv", needsRepair.map(c => rowOut(c.tool_id ? S.byId.get(c.tool_id) : null, c)));
+    document.getElementById("dlRep").onclick = () => download("out-of-service.csv", needsRepair.map(c => rowOut(c.tool_id ? S.byId.get(c.tool_id) : null, c)));
+    document.getElementById("dlCert").onclick = () => download("not-certified.csv", notCert.map(c => rowOut(c.tool_id ? S.byId.get(c.tool_id) : null, c)));
     document.getElementById("csv").onchange = importCsv;
     showUnlisted(unlisted);
     if (quiet) window.scrollTo(0, y);
@@ -604,9 +621,9 @@
         ? `<span class="tag">${esc(decLabel[c.office_decision])} · decided by ${esc(crewName(c.reviewed_by))}</span>`
         : `<span class="tag amber">Waiting</span>`;
       return `<div class="card">${title}
-        <div class="mute">${esc([where(c), condLabel[c.condition], "crew said " + decLabel[c.decision || "unsure"], crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
+        <div class="mute">${esc([where(c), condLabel[c.condition], certLabel(c.certified), "crew said " + decLabel[c.decision || "unsure"], crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
         <p>${status}</p>
-        <div class="grid3">${["keep", "sell", "scrap"].map(k => `<button type="button" class="small ${c.reviewed_at && c.office_decision === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${decLabel[k]}</button>`).join("")}</div></div>`;
+        <div class="grid2">${["keep", "scrap"].map(k => `<button type="button" class="small ${c.reviewed_at && c.office_decision === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${decLabel[k]}</button>`).join("")}</div></div>`;
     }).join("") + (list.length > 200 ? `<p class="mute">Showing 200 of ${list.length}. Use the downloads for the full list.</p>` : "");
     box.querySelectorAll("[data-rc]").forEach(b => b.onclick = async () => {
       const id = +b.dataset.rc, d = b.dataset.rd;
