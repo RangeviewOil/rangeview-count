@@ -2,7 +2,7 @@
 // The anon key is meant to be public; the database rules decide what it can do.
 window.RV_CONFIG = {
   supabaseUrl: "https://tzqewkysnlbsztkfctjx.supabase.co",
-  supabaseAnonKey: "PASTE_ANON_KEY_HERE",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR6cWV3a3lzbmxic3p0a2ZjdGp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3ODMwMzAsImV4cCI6MjExMzM1OTAzMH0.y1Za16MWQ3rMifAkp0JAu6fVyetZTA8X0l-W7-a-27s",
   // PINs are 4 digits; this is added on so the login meets Supabase's 6-character minimum.
   pinSuffix: "rv",
   // Bases where every tool also gets Certified / Uncertified.
