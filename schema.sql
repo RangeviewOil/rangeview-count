@@ -1,5 +1,6 @@
 -- Rangeview tool count: database setup
 -- Run once in Supabase: SQL Editor > New query > paste > Run.
+-- Also: Authentication > Sign In / Providers > turn OFF "Allow new users to sign up".
 
 -- People who can sign in. Rows are added after each person's login is created
 -- in Authentication > Users.
@@ -74,6 +75,12 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.crew where id = auth.uid() and role = 'admin' and active);
 $$;
 
+-- Only people on the crew list (and active) can see or add anything.
+create or replace function public.is_crew() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.crew where id = auth.uid() and active);
+$$;
+
 alter table public.crew   enable row level security;
 alter table public.tools  enable row level security;
 alter table public.areas  enable row level security;
@@ -81,7 +88,7 @@ alter table public.counts enable row level security;
 alter table public.base_status enable row level security;
 
 drop policy if exists base_read on public.base_status;
-create policy base_read on public.base_status for select to authenticated using (true);
+create policy base_read on public.base_status for select to authenticated using (public.is_crew());
 drop policy if exists base_admin on public.base_status;
 create policy base_admin on public.base_status for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
@@ -92,21 +99,21 @@ drop policy if exists crew_admin on public.crew;
 create policy crew_admin on public.crew for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists tools_read on public.tools;
-create policy tools_read on public.tools for select to authenticated using (true);
+create policy tools_read on public.tools for select to authenticated using (public.is_crew());
 drop policy if exists tools_admin on public.tools;
 create policy tools_admin on public.tools for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists areas_read on public.areas;
-create policy areas_read on public.areas for select to authenticated using (true);
+create policy areas_read on public.areas for select to authenticated using (public.is_crew());
 drop policy if exists areas_add on public.areas;
-create policy areas_add on public.areas for insert to authenticated with check (started_by = auth.uid());
+create policy areas_add on public.areas for insert to authenticated with check (public.is_crew() and started_by = auth.uid());
 drop policy if exists areas_edit on public.areas;
-create policy areas_edit on public.areas for update to authenticated using (true) with check (true);
+create policy areas_edit on public.areas for update to authenticated using (public.is_crew()) with check (public.is_crew());
 
 drop policy if exists counts_read on public.counts;
-create policy counts_read on public.counts for select to authenticated using (true);
+create policy counts_read on public.counts for select to authenticated using (public.is_crew());
 drop policy if exists counts_add on public.counts;
-create policy counts_add on public.counts for insert to authenticated with check (counted_by = auth.uid());
+create policy counts_add on public.counts for insert to authenticated with check (public.is_crew() and counted_by = auth.uid());
 drop policy if exists counts_undo on public.counts;
 create policy counts_undo on public.counts for delete to authenticated using (counted_by = auth.uid() or public.is_admin());
 drop policy if exists counts_admin on public.counts;
@@ -116,6 +123,6 @@ create policy counts_admin on public.counts for update to authenticated using (p
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false)
 on conflict (id) do nothing;
 drop policy if exists photos_add on storage.objects;
-create policy photos_add on storage.objects for insert to authenticated with check (bucket_id = 'photos');
+create policy photos_add on storage.objects for insert to authenticated with check (bucket_id = 'photos' and public.is_crew());
 drop policy if exists photos_read on storage.objects;
-create policy photos_read on storage.objects for select to authenticated using (bucket_id = 'photos');
+create policy photos_read on storage.objects for select to authenticated using (bucket_id = 'photos' and public.is_crew());

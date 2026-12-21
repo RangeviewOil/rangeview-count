@@ -1,8 +1,8 @@
 // Filled in from Supabase: Project Settings > API.
 // The anon key is meant to be public; the database rules decide what it can do.
 window.RV_CONFIG = {
-  supabaseUrl: "SUPABASE_URL",
-  supabaseAnonKey: "SUPABASE_ANON_KEY",
+  supabaseUrl: "https://tzqewkysnlbsztkfctjx.supabase.co",
+  supabaseAnonKey: "PASTE_ANON_KEY_HERE",
   // PINs are 4 digits; this is added on so the login meets Supabase's 6-character minimum.
   pinSuffix: "rv",
   bases: ["Red Deer", "Virden", "Carnduff", "Grande Prairie", "Other"],
