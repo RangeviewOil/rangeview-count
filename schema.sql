@@ -132,3 +132,11 @@ drop policy if exists photos_add on storage.objects;
 create policy photos_add on storage.objects for insert to authenticated with check (bucket_id = 'photos' and public.is_crew());
 drop policy if exists photos_read on storage.objects;
 create policy photos_read on storage.objects for select to authenticated using (bucket_id = 'photos' and public.is_crew());
+
+-- Table access for the app (newer Supabase projects don't grant this by default).
+-- Row-level rules above still decide what each person can see or change.
+grant usage on schema public to anon, authenticated;
+grant select (name, email, base, active) on public.crew to anon;
+grant select, insert, update, delete on public.crew, public.tools, public.areas, public.counts, public.base_status to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_admin(), public.is_crew() to anon, authenticated;
