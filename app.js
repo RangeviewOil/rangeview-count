@@ -25,6 +25,10 @@
   const condLabel = { good: "In service", repair: "Out of service", scrap: "Salvage" };
   // Bases where every tool also gets Certified / Uncertified (set in config.js)
   const certHere = base => (C.certBases || []).includes(base);
+  // "Other" = tools not in one of our yards: at a vendor, on location, at Command...
+  const isAway = base => base === C.awayBase;
+  const spotsFor = base => isAway(base) ? C.awaySpots : C.spots;
+  const baseName = b => isAway(b) ? C.awayLabel : b;
   const certLabel = v => v === true ? "Certified" : v === false ? "Uncertified" : "";
   const MARK = {
     good: { paint: "Yellow", hex: "#f5c400", go: "Leave it where it is." },
@@ -133,7 +137,7 @@
     try { await loadData(); } catch (e) { $app.innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p><button type="button" id="rt">Try again</button>`; document.getElementById("rt").onclick = () => afterLogin(user); return; }
     S.me = S.crew.find(c => c.id === user.id);
     if (!S.me) { $app.innerHTML = `<p class="err">This login isn't set up as crew yet. Ask the office.</p><button type="button" id="so">Sign out</button>`; document.getElementById("so").onclick = signOut; return; }
-    S.base = lsGet("rv_base") || S.me.base || C.bases[0];
+    S.base = lsGet("rv_base_" + S.me.id) || S.me.base || C.bases[0];
     home();
   }
   async function signOut() { await sb.auth.signOut(); S.me = null; showLogin(); }
@@ -148,7 +152,8 @@
     const hereCounts = S.counts.filter(c => c.base === S.base);
     const pct = totalAll ? Math.round(foundAll * 100 / totalAll) : 0;
     const mySpots = S.spots.filter(a => a.base === S.base);
-    const named = new Set(C.spots);
+    const away = isAway(S.base);
+    const named = new Set(spotsFor(S.base));
     const extra = mySpots.filter(a => !named.has(a.name)).map(a => a.name);
     const spotBtn = name => {
       const sp = mySpots.find(a => a.name === name);
@@ -160,40 +165,43 @@
     $app.innerHTML = `
       <p class="mute">Signed in as <b>${esc(S.me.name)}</b></p>
       <label for="base">You're counting at</label>
-      <select id="base">${C.bases.map(b => `<option ${b === S.base ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
+      <select id="base">${C.bases.map(b => `<option value="${esc(b)}" ${b === S.base ? "selected" : ""}>${esc(baseName(b))}</option>`).join("")}</select>
+      ${S.me.base && S.base !== S.me.base ? `<p class="mute">Your usual base is ${esc(S.me.base)}.</p>` : ""}
 
       <div class="card">
-        <div class="row"><div class="grow"><div class="big">${hereCounts.length}</div><div class="mute">tools counted at ${esc(S.base)}</div></div>
+        <div class="row"><div class="grow"><div class="big">${hereCounts.length}</div><div class="mute">tools counted at ${esc(baseName(S.base))}</div></div>
         <div class="grow"><div class="big">${mySpots.filter(a => a.done).length}</div><div class="mute">spots done here</div></div></div>
         <h3>Whole company</h3>
         <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
         <p class="mute">${foundAll} of ${totalAll} listed tools found so far (${pct}%)</p>
       </div>
 
-      <h3>Where are you counting?</h3>
-      <p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>
-      <div class="card marks"><b>Paint marks</b>
+      <h3>${away ? "Where is the tool?" : "Where are you counting?"}</h3>
+      ${away
+        ? `<p class="mute">For tools that aren't in one of our yards: at a vendor or shop, out on location, at Command, and so on. Pick one, then say which one in the box at the top.</p>`
+        : `<p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>`}
+      <div class="card marks ${away ? "hide" : ""}"><b>Paint marks</b>
         <div>${dot("good")} <b>Yellow</b>: in service. Leave it where it is.</div>
         <div>${dot("repair")} <b>Blue</b>: out of service. Leave it where it is.</div>
         <div>${dot("scrap")} <b>Red</b>: salvage. Move it to the salvage pallet.</div></div>
-      <div class="grid2">${[...C.spots.filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
+      <div class="grid2">${[...spotsFor(S.base).filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
       <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
 
-      <div class="card" style="margin-top:20px">
+      <div class="card ${away ? "hide" : ""}" style="margin-top:20px">
         <b>Final check</b>
         ${fo
           ? `<p>${left} tools the list says are at ${esc(S.base)} haven't been found yet. Go through the list and look for each one.</p><button type="button" class="brown" id="final">Open the final check list</button>`
           : `<p class="mute">When every spot here is done, the office opens a list of tools that still haven't turned up so you can hunt for them.</p>`}
       </div>
 
-      <div class="card"><b>Don't forget</b><ul>${C.alsoCheck.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="card ${away ? "hide" : ""}"><b>Don't forget</b><ul>${C.alsoCheck.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
 
       <div class="grid2" style="margin-top:24px">
         ${S.me.role === "admin" ? `<button type="button" class="brown" id="office">Office view</button>` : ""}
         <button type="button" class="alt" id="refresh">Refresh</button>
         <button type="button" class="alt" id="signout">Sign out</button>
       </div>`;
-    document.getElementById("base").onchange = e => { S.base = e.target.value; lsSet("rv_base", S.base); home(); };
+    document.getElementById("base").onchange = e => { S.base = e.target.value; lsSet("rv_base_" + S.me.id, S.base); home(); };
     $app.querySelectorAll("[data-spot]").forEach(b => b.onclick = () => openSpot(b.dataset.spot));
     const goOther = () => { const v = document.getElementById("otherSpot").value.trim(); if (v) openSpot(v); else toast("Type where you are first"); };
     document.getElementById("otherGo").onclick = goOther;
@@ -231,9 +239,12 @@
     const a = S.spot;
     const here = S.counts.filter(c => c.area_id === a.id).sort((x, y) => y.counted_at.localeCompare(x.counted_at));
     $app.innerHTML = `
-      <p class="mute">${esc(a.base)} · ${esc(a.name)} · <b>${here.length}</b> counted here</p>
-      <div class="row"><label for="detail" style="margin:0;white-space:nowrap">Box / shelf</label>
-        <input id="detail" class="grow" value="${esc(S.detail)}" placeholder="optional, e.g. Box 3" autocomplete="off" style="font-size:18px;padding:10px"></div>
+      <p class="mute">${esc(baseName(a.base))} · ${esc(a.name)} · <b>${here.length}</b> counted here</p>
+      ${isAway(a.base)
+        ? `<label for="detail">Which one? Where exactly?</label>
+        <input id="detail" value="${esc(S.detail)}" placeholder="e.g. NOV Nisku, Tundra 12-34, Command Estevan" autocomplete="off">`
+        : `<div class="row"><label for="detail" style="margin:0;white-space:nowrap">Box / shelf</label>
+        <input id="detail" class="grow" value="${esc(S.detail)}" placeholder="optional, e.g. Box 3" autocomplete="off" style="font-size:18px;padding:10px"></div>`}
       <label for="serial">Type the serial number off the tool</label>
       <input id="serial" class="serial" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(S.typed)}" placeholder="e.g. RVM072">
       <div id="matches"></div>
@@ -346,9 +357,12 @@
       <div class="ok">✓ Saved</div>
       <p style="font-size:22px;margin:8px 0 0"><b>${esc(serial || "Tool")}</b></p>
       <p class="mute" style="margin-top:0">${esc(desc || "")}</p>
-      <div class="swatch" style="background:${m.hex}"></div>
+      ${isAway(c.base)
+        ? `<p class="paint">${esc(condLabel[c.condition]).toUpperCase()}</p>
+      <p style="font-size:20px">Recorded at ${esc(where(c).replace(c.base, baseName(c.base)))}. It's not in our yard, so no paint mark. Mark it when it comes back.</p>`
+        : `<div class="swatch" style="background:${m.hex}"></div>
       <p class="paint">${m.paint.toUpperCase()} MARK</p>
-      <p style="font-size:20px">${esc(m.go)}</p>
+      <p style="font-size:20px">${esc(m.go)}</p>`}
       ${madeUp ? `<p style="font-size:20px">No serial, so it's now <b>${esc(serial)}</b>. Paint that number on it.</p>` : ""}
       ${c.certified !== null && c.certified !== undefined ? `<p class="mute">${certLabel(c.certified)}</p>` : ""}
       ${c.note ? `<p class="mute">Note: ${esc(c.note)}</p>` : ""}
@@ -370,10 +384,11 @@
   async function finishSpot() {
     if (!S.spot) return;
     const n = S.counts.filter(c => c.area_id === S.spot.id).length;
-    $app.innerHTML = `<h2>Is everything in ${esc(S.spot.name)} counted?</h2>
-      <p>${n} tools counted here.</p>
-      <p>Take one last look around. Every tool should have a yellow, white or red paint mark. Anything without a mark hasn't been counted yet.</p>
-      <div class="stack" style="margin-top:16px"><button type="button" id="yes" class="brown">Yes, every tool has a mark</button><button type="button" id="no" class="alt">Not yet, keep counting</button></div>`;
+    const away = isAway(S.spot.base);
+    $app.innerHTML = `<h2>Is everything ${away ? "at" : "in"} ${esc(S.spot.name)} ${away ? "recorded" : "counted"}?</h2>
+      <p>${n} tools ${away ? "recorded" : "counted"} here.</p>
+      ${away ? "" : `<p>Take one last look around. Every tool should have a yellow, blue or red paint mark. Anything without a mark hasn't been counted yet.</p>`}
+      <div class="stack" style="margin-top:16px"><button type="button" id="yes" class="brown">${away ? "Yes, that's all of them" : "Yes, every tool has a mark"}</button><button type="button" id="no" class="alt">Not yet, keep counting</button></div>`;
     document.getElementById("no").onclick = renderSpot;
     document.getElementById("yes").onclick = async () => {
       const { error } = await sb.from("areas").update({ done: true, done_at: new Date().toISOString() }).eq("id", S.spot.id);
@@ -400,7 +415,7 @@
   }
 
   function foundInFinal(t) {
-    const names = [...new Set([...C.spots.filter(s => s !== "Other"), ...S.spots.filter(a => a.base === S.base).map(a => a.name)])];
+    const names = [...new Set([...spotsFor(S.base).filter(s => s !== "Other"), ...S.spots.filter(a => a.base === S.base).map(a => a.name)])];
     $app.innerHTML = `<h2>Found ${esc(t.serial)}</h2><p>${esc(t.description || t.type)}</p>
       <label for="fs">Where was it?</label>
       <select id="fs">${names.map(n => `<option>${esc(n)}</option>`).join("")}</select>
@@ -529,7 +544,7 @@
       <h3>As they count</h3>
       <p class="mute">Updates every minute while this page is open. ${waiting} salvage ${waiting === 1 ? "tool is" : "tools are"} waiting for Ted to confirm.</p>
       ${statRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("good")}In service</th><th>${dot("repair")}Out of service</th><th>Uncertified</th><th>${dot("scrap")}Salvage</th><th>Salvage to confirm</th></tr>
-      ${statRows.map(r => `<tr><td>${esc(r.b)}</td><td>${r.good}</td><td>${r.repair}</td><td>${certHere(r.b) ? r.uncert : "–"}</td><td>${r.scrap}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
+      ${statRows.map(r => `<tr><td>${esc(baseName(r.b))}</td><td>${r.good}</td><td>${r.repair}</td><td>${certHere(r.b) ? r.uncert : "–"}</td><td>${r.scrap}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
       <div class="grid3" style="margin-top:10px" id="revTabs">
         <button type="button" data-rv="scrap" class="alt">${dot("scrap")}Salvage</button>
         <button type="button" data-rv="repair" class="alt">${dot("repair")}Out of service</button>
@@ -540,7 +555,7 @@
 
       <h3>Each base</h3>
       <div class="scroll"><table><tr><th>Base</th><th>Counted</th><th>Spots done</th><th>Still to find</th><th>Final check</th></tr>
-      ${bases.map(r => `<tr><td>${esc(r.b)}</td><td>${r.n}</td><td>${r.done} of ${r.done + r.open}</td><td>${r.left}</td><td><button type="button" class="small ${r.fo ? "alt" : ""}" data-fo="${esc(r.b)}">${r.fo ? "Close" : "Open"}</button></td></tr>`).join("")}</table></div>
+      ${bases.map(r => `<tr><td>${esc(baseName(r.b))}</td><td>${r.n}</td><td>${r.done} of ${r.done + r.open}</td><td>${r.left}</td><td><button type="button" class="small ${r.fo ? "alt" : ""}" data-fo="${esc(r.b)}">${r.fo ? "Close" : "Open"}</button></td></tr>`).join("")}</table></div>
       <p class="mute">Open the final check for a base once its spots are done. Until then the crew can't see the list of what's missing, which keeps the count honest.</p>
 
       <h3>FieldPro said vs. found</h3>

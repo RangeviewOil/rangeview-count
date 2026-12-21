@@ -8,6 +8,10 @@ window.RV_CONFIG = {
   // Bases where every tool also gets Certified / Uncertified.
   certBases: ["Red Deer"],
   bases: ["Red Deer", "Virden", "Carnduff", "Grande Prairie", "Other"],
+  // "Other" holds tools that aren't in one of our yards.
+  awayBase: "Other",
+  awayLabel: "Other (not in our yards)",
+  awaySpots: ["Vendor / repair shop", "On location (job)", "Command", "Truck on the road"],
   // The places tools can be. Crews tap one; "Other" lets them type a name.
   spots: ["Racks", "Shop floor", "Mezzanine", "Sea can", "Truck / trailer", "Yard", "Repair / salvage pile", "Office", "Other"],
   // Shown on the home screen.
