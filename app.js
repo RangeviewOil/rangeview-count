@@ -388,8 +388,8 @@
         : `<div class="swatch" style="background:${m.hex}"></div>
       <p class="paint">${m.paint.toUpperCase()} MARK</p>
       <p style="font-size:20px">${esc(m.go)}</p>`}
-      ${madeUp ? `<p style="font-size:20px">No serial, so it's now <b>${esc(serial)}</b>. Paint that number on it.</p>` : ""}
-      ${dup ? `<p style="font-size:20px">New number <b>${esc(serial)}</b>. Paint it on, so it's never mixed up with ${esc(dup.serial)}.</p>` : ""}
+      ${madeUp ? `<p style="font-size:20px">No serial, so it's now <b>${esc(serial)}</b>. Stamp that number on it.</p>` : ""}
+      ${dup ? `<p style="font-size:20px">New number <b>${esc(serial)}</b>. Stamp it on, so it's never mixed up with ${esc(dup.serial)}.</p>` : ""}
       ${c.certified !== null && c.certified !== undefined ? `<p class="mute">${certLabel(c.certified)}</p>` : ""}
       ${c.note ? `<p class="mute">Note: ${esc(c.note)}</p>` : ""}
     </div>
@@ -459,7 +459,7 @@
   }
 
   // ---------- adding a tool that isn't on the list ----------
-  // The crew adds it to the tool list right here. No serial? The app gives it a NEW- number to paint on.
+  // The crew adds it to the tool list right here. No serial? The app gives it a NEW- number to stamp on.
   // dup = a listed tool whose number this one shares; it gets the next free number instead.
   function unlistedForm(serial, dup) {
     const types = [...new Set(S.tools.map(t => t.type).filter(Boolean))].sort();
@@ -468,7 +468,7 @@
     $app.innerHTML = (dup ? `<h2>Same number, different tool</h2>
       <div class="card" style="border:3px solid var(--warn)"><p style="font-size:19px;margin:0">Two tools can't share a number. This one is now</p>
       <div class="big" style="margin:8px 0">${esc(newNo)}</div>
-      <p style="font-size:19px;margin:0"><b>Paint ${esc(newNo)} on it</b> so it never gets mixed up with ${esc(dup.serial)}.</p></div>`
+      <p style="font-size:19px;margin:0"><b>Stamp ${esc(newNo)} on it</b> so it never gets mixed up with ${esc(dup.serial)}.</p></div>`
       : `<h2>Add a tool</h2>`) + `
       <p class="mute">${dup ? "It goes on the list" : "For a tool that isn't on the list. It goes on the list right away"}, at ${esc(baseName(S.spot.base))} · ${esc(S.spot.name)}${S.detail ? " · " + esc(S.detail) : ""}.</p>
       <label for="ph">Photo <span class="mute">(show any stamped numbers)</span></label>
