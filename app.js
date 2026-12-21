@@ -22,7 +22,10 @@
   const crewName = id => (S.crew.find(c => c.id === id) || {}).name || "someone";
   // One tap per tool. Each choice has its paint colour and where the tool goes.
   const STATUS = ["good", "repair", "scrap"];
-  const condLabel = { good: "In service", repair: "Out of service / needs certified", scrap: "Salvage" };
+  const condLabel = { good: "In service", repair: "Out of service", scrap: "Salvage" };
+  // Bases where every tool also gets Certified / Uncertified (set in config.js)
+  const certHere = base => (C.certBases || []).includes(base);
+  const certLabel = v => v === true ? "Certified" : v === false ? "Uncertified" : "";
   const MARK = {
     good: { paint: "Yellow", hex: "#f5c400", go: "Leave it where it is." },
     repair: { paint: "Blue", hex: "#1565c0", go: "Leave it where it is. Blue means nobody grabs it for a job." },
@@ -171,7 +174,7 @@
       <p class="mute">Pick the spot you're standing in. Do one spot at a time, and tap "done" when every tool there has a paint mark.</p>
       <div class="card marks"><b>Paint marks</b>
         <div>${dot("good")} <b>Yellow</b>: in service. Leave it where it is.</div>
-        <div>${dot("repair")} <b>Blue</b>: out of service or needs certified. Leave it where it is.</div>
+        <div>${dot("repair")} <b>Blue</b>: out of service. Leave it where it is.</div>
         <div>${dot("scrap")} <b>Red</b>: salvage. Move it to the salvage pallet.</div></div>
       <div class="grid2">${[...C.spots.filter(s => s !== "Other"), ...extra].map(spotBtn).join("")}</div>
       <div class="row" style="margin-top:10px"><input id="otherSpot" class="grow" placeholder="Somewhere else? Type it" autocomplete="off"><button type="button" class="small" id="otherGo">Go</button></div>
@@ -240,7 +243,7 @@
         ${here.length ? `<ul class="list">${here.slice(0, 80).map(c => {
           const t = c.tool_id ? S.byId.get(c.tool_id) : null;
           const label = t ? `<b>${esc(t.serial)}</b> ${esc(t.description || t.type || "")}${c.kind === "unlisted" ? ` <span class="tag amber">Added</span>` : ""}` : `<b>${esc(c.serial_typed || "No serial")}</b> ${esc([c.what, c.size].filter(Boolean).join(" · "))}`;
-          return `<li class="row"><div class="grow">${dot(status(c))}${label}<div class="mute">${esc([c.spot_detail, condLabel[status(c)], c.note, crewName(c.counted_by)].filter(Boolean).join(" · "))}</div></div>${c.counted_by === S.me.id ? `<button type="button" class="small alt" data-undo="${c.id}">Undo</button>` : ""}</li>`;
+          return `<li class="row"><div class="grow">${dot(status(c))}${label}<div class="mute">${esc([c.spot_detail, condLabel[status(c)], certLabel(c.certified), c.note, crewName(c.counted_by)].filter(Boolean).join(" · "))}</div></div>${c.counted_by === S.me.id ? `<button type="button" class="small alt" data-undo="${c.id}">Undo</button>` : ""}</li>`;
         }).join("")}</ul>` : `<p class="mute">Nothing yet.</p>`}</details>
         <div style="margin-top:16px"><button type="button" class="brown" id="finish">Everything here is counted</button></div>
       </div>`;
@@ -283,12 +286,33 @@
     box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.pick = S.byId.get(+b.dataset.t); showMatches(); window.scrollTo(0, 0); });
   }
 
-  // Notes box plus the three status buttons. Tapping one saves.
-  const statusButtons = () => `
+  // Notes box, Certified / Uncertified (cert bases only), then the three status buttons. Tapping a status saves.
+  const statusButtons = () => {
+    const cert = certHere(S.spot.base);
+    return `
       <label for="note">Notes <span class="mute">(optional)</span></label>
       <input id="note" placeholder="e.g. possible sell" autocomplete="off">
+      ${cert ? `<label>Certified?</label>
+      <div class="grid2" id="certRow">
+        <button type="button" data-cert="yes" class="alt">Certified</button>
+        <button type="button" data-cert="no" class="alt">Uncertified</button>
+      </div>` : ""}
       <label>Tap one to save</label>
-      <div class="stack">${STATUS.map(k => `<button type="button" data-s="${k}" class="statusbtn" style="background:${MARK[k].hex};color:${k === "good" ? "#1d1d1b" : "#fff"}">${condLabel[k]}</button>`).join("")}</div>`;
+      <div class="stack">${STATUS.map(k => `<button type="button" data-s="${k}" class="statusbtn" style="background:${MARK[k].hex};color:${k === "good" ? "#1d1d1b" : "#fff"}" ${cert && k !== "scrap" ? "disabled" : ""}>${condLabel[k]}</button>`).join("")}</div>
+      ${cert ? `<p class="mute" id="certHint">Pick Certified or Uncertified first (not needed for Salvage).</p>` : ""}`;
+  };
+  // wires the Certified row and the status buttons inside root; save(cond, btn) runs on a status tap
+  function wireStatus(root, save) {
+    S.cert = null;
+    root.querySelectorAll("[data-cert]").forEach(b => b.onclick = () => {
+      S.cert = b.dataset.cert === "yes";
+      root.querySelectorAll("[data-cert]").forEach(x => x.classList.toggle("alt", x !== b));
+      root.querySelectorAll("[data-s]").forEach(x => x.disabled = false);
+      const h = root.querySelector("#certHint"); if (h) h.classList.add("hide");
+    });
+    root.querySelectorAll("[data-s]").forEach(b => b.onclick = () => save(b.dataset.s, b));
+  }
+  const certValue = cond => certHere(S.spot.base) && cond !== "scrap" ? S.cert : null;
 
   function showPick(box) {
     const t = S.pick;
@@ -300,14 +324,14 @@
       ${statusButtons()}
     </div>
     <button type="button" class="alt" id="notThis">Wrong tool, go back</button>`;
-    box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => saveListed(t, b.dataset.s, b));
+    wireStatus(box, (c, b) => saveListed(t, c, b));
     document.getElementById("notThis").onclick = () => { S.pick = null; if (S.from === "final") finalCheck(""); else showMatches(); };
   }
 
   async function saveListed(t, cond, btn) {
     btn.disabled = true;
     const note = (document.getElementById("note") || {}).value?.trim() || null;
-    const row = { tool_id: t.id, area_id: S.spot.id, base: S.spot.base, kind: "listed", serial_typed: S.typed.trim() || t.serial, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", note, counted_by: S.me.id };
+    const row = { tool_id: t.id, area_id: S.spot.id, base: S.spot.base, kind: "listed", serial_typed: S.typed.trim() || t.serial, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", certified: certValue(cond), note, counted_by: S.me.id };
     const { data, error } = await sb.from("counts").insert(row).select().single();
     if (error) { btn.disabled = false; toast("Didn't save: " + error.message); return; }
     S.counts.push(data); S.pick = null; S.typed = "";
@@ -326,6 +350,7 @@
       <p class="paint">${m.paint.toUpperCase()} MARK</p>
       <p style="font-size:20px">${esc(m.go)}</p>
       ${madeUp ? `<p style="font-size:20px">No serial, so it's now <b>${esc(serial)}</b>. Paint that number on it.</p>` : ""}
+      ${c.certified !== null && c.certified !== undefined ? `<p class="mute">${certLabel(c.certified)}</p>` : ""}
       ${c.note ? `<p class="mute">Note: ${esc(c.note)}</p>` : ""}
     </div>
     <button type="button" id="next" style="min-height:72px;font-size:22px">${fromFinal ? "Back to the list" : "Next tool"}</button>
@@ -415,7 +440,7 @@
       const f = ph.files[0]; const im = document.getElementById("phPrev");
       if (f) { im.src = URL.createObjectURL(f); im.classList.remove("hide"); }
     };
-    $app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => saveUnlisted(b.dataset.s, b));
+    wireStatus($app, saveUnlisted);
     document.getElementById("cancelU").onclick = renderSpot;
   }
 
@@ -442,7 +467,7 @@
       const tr = await sb.from("tools").insert(tool).select().single();
       if (tr.error) throw tr.error;
       S.tools.push(tr.data); S.byKey.set(tr.data.serial_key, tr.data); S.byId.set(tr.data.id, tr.data);
-      const row = { tool_id: tr.data.id, area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: madeUp ? null : ser, what: what || null, size: desc || null, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", note, photo_path, counted_by: S.me.id };
+      const row = { tool_id: tr.data.id, area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: madeUp ? null : ser, what: what || null, size: desc || null, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", certified: certValue(cond), note, photo_path, counted_by: S.me.id };
       const { data, error } = await sb.from("counts").insert(row).select().single();
       if (error) throw error;
       S.counts.push(data); S.typed = "";
@@ -487,9 +512,10 @@
     const bases = C.bases.map(b => ({ b, n: S.counts.filter(c => c.base === b).length, done: S.spots.filter(a => a.base === b && a.done).length, open: S.spots.filter(a => a.base === b && !a.done).length, fo: finalOpen(b), left: stillToFind(b).length }));
     const statRows = C.bases.map(b => {
       const r = now.filter(c => c.base === b);
-      return { b, good: r.filter(c => status(c) === "good").length, repair: r.filter(c => status(c) === "repair").length, scrap: r.filter(c => status(c) === "scrap").length, wait: r.filter(c => status(c) === "scrap" && !c.reviewed_at).length };
+      return { b, good: r.filter(c => status(c) === "good").length, repair: r.filter(c => status(c) === "repair").length, scrap: r.filter(c => status(c) === "scrap").length, wait: r.filter(c => status(c) === "scrap" && !c.reviewed_at).length, uncert: r.filter(c => c.certified === false && status(c) !== "scrap").length };
     }).filter(r => r.good + r.repair + r.scrap);
     const waiting = by("scrap").filter(c => !c.reviewed_at).length;
+    const uncert = now.filter(c => c.certified === false && status(c) !== "scrap");
 
     $app.innerHTML = `
       <div class="card">
@@ -497,17 +523,19 @@
         <div class="bar" style="margin:10px 0"><i style="width:${fpTools.length ? fpFound * 100 / fpTools.length : 0}%"></i></div>
         <p>${added.length} tools added by the crew that weren't on the list.</p>
         <p class="mute">${STATUS.map(k => `${dot(k)}${condLabel[k]}: ${by(k).length}`).join(" &nbsp; ")}</p>
+        ${(C.certBases || []).length ? `<p class="mute">${esc(C.certBases.join(", "))}: certified ${now.filter(c => c.certified === true).length} · uncertified ${uncert.length}</p>` : ""}
       </div>
 
       <h3>As they count</h3>
       <p class="mute">Updates every minute while this page is open. ${waiting} salvage ${waiting === 1 ? "tool is" : "tools are"} waiting for Ted to confirm.</p>
-      ${statRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("good")}In service</th><th>${dot("repair")}Out / cert</th><th>${dot("scrap")}Salvage</th><th>Salvage to confirm</th></tr>
-      ${statRows.map(r => `<tr><td>${esc(r.b)}</td><td>${r.good}</td><td>${r.repair}</td><td>${r.scrap}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
+      ${statRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("good")}In service</th><th>${dot("repair")}Out of service</th><th>Uncertified</th><th>${dot("scrap")}Salvage</th><th>Salvage to confirm</th></tr>
+      ${statRows.map(r => `<tr><td>${esc(r.b)}</td><td>${r.good}</td><td>${r.repair}</td><td>${certHere(r.b) ? r.uncert : "–"}</td><td>${r.scrap}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
       <div class="grid3" style="margin-top:10px" id="revTabs">
         <button type="button" data-rv="scrap" class="alt">${dot("scrap")}Salvage</button>
-        <button type="button" data-rv="repair" class="alt">${dot("repair")}Out / cert</button>
+        <button type="button" data-rv="repair" class="alt">${dot("repair")}Out of service</button>
         <button type="button" data-rv="notes" class="alt">With notes</button>
       </div>
+      ${(C.certBases || []).length ? `<div style="margin-top:10px"><button type="button" data-rv="uncert" class="alt">Uncertified (${esc(C.certBases.join(", "))})</button></div>` : ""}
       <div id="rev"></div>
 
       <h3>Each base</h3>
@@ -524,7 +552,8 @@
         <button type="button" id="dlAll">Every tool and where it is</button>
         <button type="button" class="alt" id="dlMissing">Not found yet</button>
         <button type="button" class="alt" id="dlAdded">Added by the crew</button>
-        <button type="button" class="alt" id="dlRep">Out of service / needs certified</button>
+        <button type="button" class="alt" id="dlRep">Out of service</button>
+        <button type="button" class="alt" id="dlCert">Uncertified</button>
         <button type="button" class="alt" id="dlScrap">Salvage</button>
       </div>
 
@@ -544,7 +573,7 @@
       <h3>People</h3>
       <ul class="list">${S.crew.map(c => `<li>${esc(c.name)} <span class="mute">· ${esc(c.base || "")} · ${esc(c.role)}</span></li>`).join("")}</ul>`;
 
-    const lists = { scrap: by("scrap"), repair: by("repair"), notes: now.filter(c => c.note) };
+    const lists = { scrap: by("scrap"), repair: by("repair"), notes: now.filter(c => c.note), uncert };
     const showRev = k => {
       S.revTab = k;
       $app.querySelectorAll("[data-rv]").forEach(x => x.classList.toggle("alt", x.dataset.rv !== k));
@@ -560,12 +589,13 @@
       if (error) { toast("Couldn't change: " + error.message); return; }
       toast(val ? `Final check open for ${base}` : `Final check closed for ${base}`); office();
     });
-    const rowOut = (t, c) => ({ Serial: t.serial, Type: t.type, "Sub type": t.sub_type, Description: t.description, "On FieldPro list": t.fp_status === "Added in count" ? "No, added in count" : "Yes", "FieldPro location": t.fp_location, Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Status: c ? condLabel[status(c)] : "", "Crew said": c ? condLabel[c.condition] : "", "Ted changed to": c && c.office_condition ? condLabel[c.office_condition] : "", Notes: c ? c.note || "" : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
+    const rowOut = (t, c) => ({ Serial: t.serial, Type: t.type, "Sub type": t.sub_type, Description: t.description, "On FieldPro list": t.fp_status === "Added in count" ? "No, added in count" : "Yes", "FieldPro location": t.fp_location, Found: c ? "Yes" : "No", "Found at": c ? c.base : "", Spot: c ? spotName(c.area_id) : "", "Box / shelf": c ? c.spot_detail || "" : "", Status: c ? condLabel[status(c)] : "", Certified: c ? certLabel(c.certified) : "", "Crew said": c ? condLabel[c.condition] : "", "Ted changed to": c && c.office_condition ? condLabel[c.office_condition] : "", Notes: c ? c.note || "" : "", "Counted by": c ? crewName(c.counted_by) : "", "Counted on": c ? c.counted_at : "" });
     const pairs = cs => cs.map(c => rowOut(S.byId.get(c.tool_id), c));
     document.getElementById("dlAll").onclick = () => download("tool-count-results.csv", S.tools.map(t => rowOut(t, latest.get(t.id))));
     document.getElementById("dlMissing").onclick = () => download("tools-not-found.csv", fpTools.filter(t => !latest.has(t.id)).map(t => rowOut(t, null)));
     document.getElementById("dlAdded").onclick = () => download("tools-added-in-count.csv", added.map(t => rowOut(t, latest.get(t.id))));
-    document.getElementById("dlRep").onclick = () => download("out-of-service-or-needs-certified.csv", pairs(lists.repair));
+    document.getElementById("dlRep").onclick = () => download("out-of-service.csv", pairs(lists.repair));
+    document.getElementById("dlCert").onclick = () => download("uncertified.csv", pairs(uncert));
     document.getElementById("dlScrap").onclick = () => download("salvage.csv", pairs(lists.scrap));
     document.getElementById("csv").onchange = importCsv;
     showAdded(added.map(t => latest.get(t.id)).filter(Boolean));
@@ -582,9 +612,9 @@
         ? `<span class="tag">Ted: ${esc(condLabel[status(c)])}</span>`
         : status(c) === "scrap" ? `<span class="tag amber">Waiting for Ted</span>` : "";
       return `<div class="card"><b>${esc(t.serial || "")}</b> ${esc(t.description || t.type || "")}
-        <div class="mute">${esc([where(c), "crew said " + condLabel[c.condition], crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
+        <div class="mute">${esc([where(c), "crew said " + condLabel[c.condition], certLabel(c.certified), crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
         ${c.note ? `<p><b>Note:</b> ${esc(c.note)}</p>` : ""}${st ? `<p>${st}</p>` : ""}
-        <div class="grid3">${STATUS.map(k => `<button type="button" class="small ${c.reviewed_at && status(c) === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${k === "repair" ? "Out / cert" : condLabel[k]}</button>`).join("")}</div></div>`;
+        <div class="grid3">${STATUS.map(k => `<button type="button" class="small ${c.reviewed_at && status(c) === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${condLabel[k]}</button>`).join("")}</div></div>`;
     }).join("") + (list.length > 200 ? `<p class="mute">Showing 200 of ${list.length}. Use the downloads for the full list.</p>` : "");
     box.querySelectorAll("[data-rc]").forEach(b => b.onclick = async () => {
       const id = +b.dataset.rc, d = b.dataset.rd;
@@ -608,7 +638,7 @@
     box.innerHTML = list.slice().reverse().map(c => {
       const t = S.byId.get(c.tool_id) || {};
       return `<div class="card"><b>${esc(t.serial)}</b> ${esc(t.description || t.type || "")}
-      <div class="mute">${esc([where(c), condLabel[status(c)], crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
+      <div class="mute">${esc([where(c), condLabel[status(c)], certLabel(c.certified), crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
       ${c.note ? `<p><b>Note:</b> ${esc(c.note)}</p>` : ""}${urls[c.photo_path] ? `<img class="ph" loading="lazy" src="${esc(urls[c.photo_path])}" alt="Photo of tool">` : ""}
       <div style="margin-top:10px"><button type="button" class="small alt" data-fix="${t.id}">Fix details</button></div></div>`;
     }).join("");

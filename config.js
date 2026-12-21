@@ -5,6 +5,8 @@ window.RV_CONFIG = {
   supabaseAnonKey: "PASTE_ANON_KEY_HERE",
   // PINs are 4 digits; this is added on so the login meets Supabase's 6-character minimum.
   pinSuffix: "rv",
+  // Bases where every tool also gets Certified / Uncertified.
+  certBases: ["Red Deer"],
   bases: ["Red Deer", "Virden", "Carnduff", "Grande Prairie", "Other"],
   // The places tools can be. Crews tap one; "Other" lets them type a name.
   spots: ["Racks", "Shop floor", "Mezzanine", "Sea can", "Truck / trailer", "Yard", "Repair / salvage pile", "Office", "Other"],
