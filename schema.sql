@@ -52,11 +52,11 @@ create table if not exists public.counts (
   what text,
   size text,
   spot_detail text,
-  condition text check (condition in ('good','repair','scrap')),  -- good = in service, repair = out of service, scrap = salvage
+  condition text check (condition in ('good','repair','scrap','rental')),  -- good = in service, repair = out of service, scrap = salvage
   certified boolean,
   decision text not null check (decision in ('keep','sell','scrap','unsure')),
   office_decision text check (office_decision in ('keep','sell','scrap')),
-  office_condition text check (office_condition in ('good','repair','scrap')),  -- Ted's call; wins over the crew's
+  office_condition text check (office_condition in ('good','repair','scrap','rental')),  -- Ted's call; wins over the crew's
   reviewed_by uuid references public.crew(id),
   reviewed_at timestamptz,
   note text,
@@ -140,3 +140,9 @@ grant select (name, email, base, active) on public.crew to anon;
 grant select, insert, update, delete on public.crew, public.tools, public.areas, public.counts, public.base_status to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.is_admin(), public.is_crew() to anon, authenticated;
+
+-- 3rd Party Rental status (pink)
+alter table public.counts drop constraint if exists counts_condition_check;
+alter table public.counts add constraint counts_condition_check check (condition in ('good','repair','scrap','rental'));
+alter table public.counts drop constraint if exists counts_office_condition_check;
+alter table public.counts add constraint counts_office_condition_check check (office_condition in ('good','repair','scrap','rental'));

@@ -21,8 +21,8 @@
   const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   const crewName = id => (S.crew.find(c => c.id === id) || {}).name || "someone";
   // One tap per tool. Each choice has its paint colour and where the tool goes.
-  const STATUS = ["good", "repair", "scrap"];
-  const condLabel = { good: "In service", repair: "Out of service", scrap: "Salvage" };
+  const STATUS = ["good", "repair", "scrap", "rental"];
+  const condLabel = { good: "In service", repair: "Out of service", scrap: "Salvage", rental: "3rd Party Rental" };
   // Bases where every tool also gets Certified / Uncertified (set in config.js)
   const certHere = base => (C.certBases || []).includes(base);
   // "Other" = tools not in one of our yards: at a vendor, on location, at Command...
@@ -33,7 +33,8 @@
   const MARK = {
     good: { paint: "Yellow", hex: "#f5c400", go: "Leave it where it is." },
     repair: { paint: "Blue", hex: "#1565c0", go: "Leave it where it is. Blue means nobody grabs it for a job." },
-    scrap: { paint: "Red", hex: "#d32f2f", go: "Move it to the SALVAGE pallet." }
+    scrap: { paint: "Red", hex: "#d32f2f", go: "Move it to the SALVAGE pallet." },
+    rental: { paint: "Pink", hex: "#e94f9b", go: "Leave it where it is." }
   };
   const dot = k => `<span class="dot" style="background:${MARK[k].hex}"></span>`;
   // Ted's call (office_condition) wins over the crew's
@@ -571,8 +572,8 @@
     const bases = C.bases.map(b => ({ b, n: S.counts.filter(c => c.base === b).length, done: S.spots.filter(a => a.base === b && a.done).length, open: S.spots.filter(a => a.base === b && !a.done).length, fo: finalOpen(b), left: stillToFind(b).length }));
     const statRows = C.bases.map(b => {
       const r = now.filter(c => c.base === b);
-      return { b, good: r.filter(c => status(c) === "good").length, repair: r.filter(c => status(c) === "repair").length, scrap: r.filter(c => status(c) === "scrap").length, wait: r.filter(c => status(c) === "scrap" && !c.reviewed_at).length, uncert: r.filter(c => c.certified === false && status(c) !== "scrap").length };
-    }).filter(r => r.good + r.repair + r.scrap);
+      return { b, good: r.filter(c => status(c) === "good").length, repair: r.filter(c => status(c) === "repair").length, scrap: r.filter(c => status(c) === "scrap").length, rental: r.filter(c => status(c) === "rental").length, wait: r.filter(c => status(c) === "scrap" && !c.reviewed_at).length, uncert: r.filter(c => c.certified === false && status(c) !== "scrap").length };
+    }).filter(r => r.good + r.repair + r.scrap + r.rental);
     const waiting = by("scrap").filter(c => !c.reviewed_at).length;
     const uncert = now.filter(c => c.certified === false && status(c) !== "scrap");
 
@@ -587,13 +588,14 @@
 
       <h3>As they count</h3>
       <p class="mute">Updates every minute while this page is open. ${waiting} salvage ${waiting === 1 ? "tool is" : "tools are"} waiting for Ted to confirm.</p>
-      ${statRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("good")}In service</th><th>${dot("repair")}Out of service</th><th>Uncertified</th><th>${dot("scrap")}Salvage</th><th>Salvage to confirm</th></tr>
-      ${statRows.map(r => `<tr><td>${esc(baseName(r.b))}</td><td>${r.good}</td><td>${r.repair}</td><td>${certHere(r.b) ? r.uncert : "–"}</td><td>${r.scrap}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
+      ${statRows.length ? `<div class="scroll"><table><tr><th>Base</th><th>${dot("good")}In service</th><th>${dot("repair")}Out of service</th><th>Uncertified</th><th>${dot("scrap")}Salvage</th><th>${dot("rental")}3rd party</th><th>Salvage to confirm</th></tr>
+      ${statRows.map(r => `<tr><td>${esc(baseName(r.b))}</td><td>${r.good}</td><td>${r.repair}</td><td>${certHere(r.b) ? r.uncert : "–"}</td><td>${r.scrap}</td><td>${r.rental}</td><td>${r.wait ? `<b>${r.wait}</b>` : 0}</td></tr>`).join("")}</table></div>` : `<p class="mute">Nothing counted yet.</p>`}
       <div class="grid3" style="margin-top:10px" id="revTabs">
         <button type="button" data-rv="scrap" class="alt">${dot("scrap")}Salvage</button>
         <button type="button" data-rv="repair" class="alt">${dot("repair")}Out of service</button>
         <button type="button" data-rv="notes" class="alt">With notes</button>
       </div>
+      <div style="margin-top:10px"><button type="button" data-rv="rental" class="alt">${dot("rental")}3rd Party Rental</button></div>
       ${(C.certBases || []).length ? `<div style="margin-top:10px"><button type="button" data-rv="uncert" class="alt">Uncertified (${esc(C.certBases.join(", "))})</button></div>` : ""}
       <div id="rev"></div>
 
@@ -614,6 +616,7 @@
         <button type="button" class="alt" id="dlRep">Out of service</button>
         <button type="button" class="alt" id="dlCert">Uncertified</button>
         <button type="button" class="alt" id="dlScrap">Salvage</button>
+        <button type="button" class="alt" id="dlRent">3rd Party Rental</button>
       </div>
 
       <h3>Added by the crew (${added.length})</h3>
@@ -632,7 +635,7 @@
       <h3>People</h3>
       <ul class="list">${S.crew.map(c => `<li>${esc(c.name)} <span class="mute">· ${esc(c.base || "")} · ${esc(c.role)}</span></li>`).join("")}</ul>`;
 
-    const lists = { scrap: by("scrap"), repair: by("repair"), notes: now.filter(c => c.note), uncert };
+    const lists = { scrap: by("scrap"), repair: by("repair"), rental: by("rental"), notes: now.filter(c => c.note), uncert };
     const showRev = k => {
       S.revTab = k;
       $app.querySelectorAll("[data-rv]").forEach(x => x.classList.toggle("alt", x.dataset.rv !== k));
@@ -656,6 +659,7 @@
     document.getElementById("dlRep").onclick = () => download("out-of-service.csv", pairs(lists.repair));
     document.getElementById("dlCert").onclick = () => download("uncertified.csv", pairs(uncert));
     document.getElementById("dlScrap").onclick = () => download("salvage.csv", pairs(lists.scrap));
+    document.getElementById("dlRent").onclick = () => download("3rd-party-rental.csv", pairs(lists.rental));
     document.getElementById("csv").onchange = importCsv;
     showAdded(added.map(t => latest.get(t.id)).filter(Boolean));
     if (quiet) window.scrollTo(0, y);
@@ -673,7 +677,7 @@
       return `<div class="card"><b>${esc(t.serial || "")}</b> ${esc(t.description || t.type || "")}
         <div class="mute">${esc([where(c), "crew said " + condLabel[c.condition], certLabel(c.certified), crewName(c.counted_by), when(c.counted_at)].filter(Boolean).join(" · "))}</div>
         ${c.note ? `<p><b>Note:</b> ${esc(c.note)}</p>` : ""}${st ? `<p>${st}</p>` : ""}
-        <div class="grid3">${STATUS.map(k => `<button type="button" class="small ${c.reviewed_at && status(c) === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${condLabel[k]}</button>`).join("")}</div></div>`;
+        <div class="grid2">${STATUS.map(k => `<button type="button" class="small ${c.reviewed_at && status(c) === k ? "" : "alt"}" data-rc="${c.id}" data-rd="${k}">${dot(k)}${condLabel[k]}</button>`).join("")}</div></div>`;
     }).join("") + (list.length > 200 ? `<p class="mute">Showing 200 of ${list.length}. Use the downloads for the full list.</p>` : "");
     box.querySelectorAll("[data-rc]").forEach(b => b.onclick = async () => {
       const id = +b.dataset.rc, d = b.dataset.rd;
