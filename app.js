@@ -367,11 +367,30 @@
     document.getElementById("notThis").onclick = () => { S.pick = null; if (S.from === "final") finalCheck(""); else showMatches(); };
   }
 
+  // If the office cleared the data while this phone had the app open, the spot it holds is gone:
+  // reload and get the same spot again (by name) so the save still lands.
+  async function recoverSpot() {
+    if (!S.spot) return;
+    const name = S.spot.name;
+    await loadData();
+    S.spot = null;
+    const sp = await ensureSpot(name);
+    if (sp) S.spot = sp;
+  }
+  async function insertCount(row) {
+    let r = await sb.from("counts").insert(row).select().single();
+    if (r.error && r.error.code === "23503" && S.spot) {
+      await recoverSpot();
+      r = await sb.from("counts").insert({ ...row, area_id: S.spot.id }).select().single();
+    }
+    return r;
+  }
+
   async function saveListed(t, cond, btn) {
     btn.disabled = true;
     const note = (document.getElementById("note") || {}).value?.trim() || null;
     const row = { tool_id: t.id, area_id: S.spot.id, base: S.spot.base, kind: "listed", serial_typed: S.typed.trim() || t.serial, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", certified: certValue(cond), note, counted_by: S.me.id };
-    const { data, error } = await sb.from("counts").insert(row).select().single();
+    const { data, error } = await insertCount(row);
     if (error) { btn.disabled = false; toast("Didn't save: " + error.message); return; }
     S.counts.push(data); S.pick = null; S.typed = "";
     saved(data, t.serial, t.description || t.type);
@@ -527,7 +546,7 @@
       if (tr.error) throw tr.error;
       S.tools.push(tr.data); S.byKey.set(tr.data.serial_key, tr.data); S.byId.set(tr.data.id, tr.data);
       const row = { tool_id: tr.data.id, area_id: S.spot.id, base: S.spot.base, kind: "unlisted", serial_typed: madeUp ? null : ser, what: what || null, size: desc || null, spot_detail: S.detail.trim() || null, condition: cond, decision: cond === "scrap" ? "scrap" : "keep", certified: certValue(cond), note, photo_path, counted_by: S.me.id };
-      const { data, error } = await sb.from("counts").insert(row).select().single();
+      const { data, error } = await insertCount(row);
       if (error) throw error;
       S.counts.push(data); S.typed = ""; S.pick = null;
       const wasDup = S.dup; S.dup = null;
@@ -766,6 +785,15 @@
       error: err => { msg.textContent = "Couldn't read the file: " + err.message; }
     });
   }
+
+  // Coming back to the app (switching apps, waking the phone): quietly pick up changes from the office.
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || !S.me) return;
+    try {
+      await loadData();
+      if (S.spot && !S.spots.some(a => a.id === S.spot.id)) await recoverSpot();
+    } catch { }
+  });
 
   start();
 })();
