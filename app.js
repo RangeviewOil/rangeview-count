@@ -588,22 +588,33 @@
       const same = f.filter(t => latest.get(t.id).base === loc).length;
       return { loc, n: ts.length, found: f.length, same, left: ts.length - f.length };
     }).sort((a, b) => b.n - a.n);
-    const bases = C.bases.map(b => ({ b, n: S.counts.filter(c => c.base === b).length, done: S.spots.filter(a => a.base === b && a.done).length, open: S.spots.filter(a => a.base === b && !a.done).length, fo: finalOpen(b), left: stillToFind(b).length }));
+    const bases = C.bases.map(b => ({ b, n: now.filter(c => c.base === b).length, done: S.spots.filter(a => a.base === b && a.done).length, open: S.spots.filter(a => a.base === b && !a.done).length, fo: finalOpen(b), left: stillToFind(b).length }));
     const statRows = C.bases.map(b => {
       const r = now.filter(c => c.base === b);
       return { b, good: r.filter(c => status(c) === "good").length, repair: r.filter(c => status(c) === "repair").length, scrap: r.filter(c => status(c) === "scrap").length, rental: r.filter(c => status(c) === "rental").length, wait: r.filter(c => status(c) === "scrap" && !c.reviewed_at).length, uncert: r.filter(c => c.certified === false && status(c) !== "scrap").length };
     }).filter(r => r.good + r.repair + r.scrap + r.rental);
+    // Each tool once, under whoever counted it last, so this always adds up to the total on top.
+    const whoRows = [...new Set(now.map(c => c.counted_by))].map(id => {
+      const r = now.filter(c => c.counted_by === id);
+      return { name: crewName(id), n: r.length, last: r.map(c => c.counted_at).sort().pop(), places: C.bases.map(b => ({ b, n: r.filter(c => c.base === b).length })).filter(p => p.n) };
+    }).sort((a, b) => b.n - a.n);
     const waiting = by("scrap").filter(c => !c.reviewed_at).length;
     const uncert = now.filter(c => c.certified === false && status(c) !== "scrap");
 
     $app.innerHTML = `
       <div class="card">
-        <div class="big">${fpFound} <span class="mute" style="font-size:20px">of ${fpTools.length} FieldPro tools found</span></div>
+        <div class="big">${now.length} <span class="mute" style="font-size:20px">${now.length === 1 ? "tool" : "tools"} counted</span></div>
+        <p><b>${fpFound}</b> on the FieldPro list + <b>${now.length - fpFound}</b> added by the crew</p>
         <div class="bar" style="margin:10px 0"><i style="width:${fpTools.length ? fpFound * 100 / fpTools.length : 0}%"></i></div>
-        <p>${added.length} tools added by the crew${added.filter(t => t.renumbered_from).length ? `, including ${added.filter(t => t.renumbered_from).length} renumbered because they shared a number with another tool` : ""}.</p>
+        <p class="mute">${fpFound} of the ${fpTools.length} FieldPro tools found so far.</p>
         <p class="mute">${STATUS.map(k => `${dot(k)}${condLabel[k]}: ${by(k).length}`).join(" &nbsp; ")}</p>
         ${(C.certBases || []).length ? `<p class="mute">${esc(C.certBases.join(", "))}: certified ${now.filter(c => c.certified === true).length} · uncertified ${uncert.length}</p>` : ""}
       </div>
+
+      <h3>Who counted</h3>
+      ${whoRows.length ? `<table><tr><th>Name</th><th>Tools</th><th>Last one</th></tr>
+      ${whoRows.map(r => `<tr><td>${esc(r.name)}<div class="mute">${r.places.map(p => `${esc(baseName(p.b))}: ${p.n}`).join("<br>")}</div></td><td><b>${r.n}</b></td><td>${esc(when(r.last))}</td></tr>`).join("")}
+      <tr><td><b>Total</b></td><td><b>${now.length}</b></td><td></td></tr></table>` : `<p class="mute">Nothing counted yet.</p>`}
 
       <h3>As they count</h3>
       <p class="mute">Updates every minute while this page is open. ${waiting} salvage ${waiting === 1 ? "tool is" : "tools are"} waiting for Ted to confirm.</p>
